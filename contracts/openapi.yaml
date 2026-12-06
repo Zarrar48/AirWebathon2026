@@ -1,15 +1,17 @@
 openapi: 3.0.3
 info:
   title: NafaFlow API
-  version: 1.0.0
+  version: 1.1.0
   description: |
-    NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.0 (backend-owned).
+    NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.1 (backend-owned).
     All paths are under `/api/v1`. JSON is camelCase; date-times are ISO-8601 UTC with `Z`; money is PKR `decimal(18,2)`.
     Session: HttpOnly cookie `nafaflow.auth` (SameSite=Lax, 8h, non-persistent).
     CSRF: call `GET /auth/csrf` (sets cookie `nafaflow.csrf`, returns `{csrfToken}`) and send `X-CSRF-TOKEN` on every
     POST/PUT, including login, register, logout and the public accept/decline. Fetch a new token after login/register/logout.
     Errors are `application/problem+json`. Tenant is always taken from the session, never from the request.
     `recoveredBookingValue` is an estimate of booked value, not money received.
+    Cancellation risk is a deterministic, rule-based score with listed reasons. It is not AI or machine learning, and it
+    uses only the business's own appointment history (see docs/BACKEND.md).
 servers:
   - url: http://localhost:5080/api/v1
     description: Local API (Vite proxies /api to this origin)
@@ -26,6 +28,7 @@ tags:
   - name: Recovery
   - name: Public
   - name: Dashboard
+  - name: Insights
 security: []
 paths:
   /health:
@@ -247,6 +250,25 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /appointments/risk:
+    get:
+      tags: [Appointments]
+      operationId: listAppointmentRisk
+      summary: Rule-based cancellation / no-show risk for confirmed appointments that start in [fromUtc, toUtc) and have not started yet. Read-only, owner and staff.
+      description: |
+        Each item carries `risk`. `risk.state` is `scored` (score 0-100, level low|medium|high, ordered reasons) or
+        `notEnoughHistory` (score and level are null; reasons explain why). There is no customer-confirmation signal in
+        the data, so none is used. A range that lies in the past returns an empty page. Ordered by start then id.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: fromUtc, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: toUtc, in: query, required: true, schema: { type: string, format: date-time }, description: Exclusive; window capped at 90 days }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Risk per appointment, content: { application/json: { schema: { $ref: '#/components/schemas/AppointmentRiskPage' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /appointments/{id}:
     get:
       tags: [Appointments]
@@ -479,6 +501,21 @@ paths:
       responses:
         '200': { description: Metrics (zeros for an empty range), content: { application/json: { schema: { $ref: '#/components/schemas/Dashboard' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /insights/cancellation-patterns:
+    get:
+      tags: [Insights]
+      operationId: getCancellationPatterns
+      summary: The business's own cancellation counts by weekday, hour and service over the last 365 days. Read-only, owner and staff.
+      description: |
+        Counts use appointments whose outcome is known (cancelled, noShow, completed); confirmed ones are excluded.
+        Weekday and hour are in PKT. `weekday` always lists all seven days (Monday first); `byHour` and `byService` list
+        only buckets with data. `enoughData` is true from 5 finished appointments: show thin buckets as indicative only.
+        `topSlots` are the weekday+hour slots with the highest cancellation rate among slots with enough data. Cancellation
+        reasons are never read or summarised.
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Patterns (zeros for a business with no history), content: { application/json: { schema: { $ref: '#/components/schemas/CancellationPatterns' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
 components:
   securitySchemes:
@@ -768,6 +805,90 @@ components:
         openCaseCount: { type: integer }
         recoveredCaseCount: { type: integer }
         eligibleCaseCount: { type: integer }
+    Weekday: { type: string, enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday] }
+    RiskState: { type: string, enum: [scored, notEnoughHistory] }
+    RiskLevel: { type: string, enum: [low, medium, high] }
+    Risk:
+      type: object
+      required: [state, score, level, reasons]
+      properties:
+        state: { $ref: '#/components/schemas/RiskState' }
+        score: { type: integer, minimum: 0, maximum: 100, nullable: true, description: Null when state is notEnoughHistory }
+        level: { allOf: [{ $ref: '#/components/schemas/RiskLevel' }], nullable: true, description: 'low <25, medium 25-49, high >=50. Null when state is notEnoughHistory' }
+        reasons: { type: array, items: { type: string }, description: Terms that applied, in evaluation order, each ending in its signed points (for example "Earlier no-shows by this customer: 1 +15") }
+    AppointmentRisk:
+      type: object
+      required: [appointmentId, customerId, customerName, serviceName, staffName, startAtUtc, endAtUtc, bookedAtUtc, risk]
+      properties:
+        appointmentId: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        serviceName: { type: string }
+        staffName: { type: string }
+        startAtUtc: { type: string, format: date-time }
+        endAtUtc: { type: string, format: date-time }
+        bookedAtUtc: { type: string, format: date-time, description: When the appointment was created; start minus this is the booking lead time }
+        risk: { $ref: '#/components/schemas/Risk' }
+    AppointmentRiskPage:
+      type: object
+      required: [items, totalCount, page, pageSize]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AppointmentRisk' } }
+        totalCount: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    PatternBucket:
+      type: object
+      required: [total, cancelled, noShow, completed, cancellationRate, enoughData]
+      properties:
+        total: { type: integer, description: Finished appointments (cancelled + noShow + completed) }
+        cancelled: { type: integer }
+        noShow: { type: integer }
+        completed: { type: integer }
+        cancellationRate: { type: number, description: cancelled / total x 100, 2 decimals (0 when total is 0) }
+        enoughData: { type: boolean, description: total >= 5 }
+    WeekdayPattern:
+      allOf:
+        - { $ref: '#/components/schemas/PatternBucket' }
+        - type: object
+          required: [weekday]
+          properties: { weekday: { $ref: '#/components/schemas/Weekday' } }
+    HourPattern:
+      allOf:
+        - { $ref: '#/components/schemas/PatternBucket' }
+        - type: object
+          required: [hour]
+          properties: { hour: { type: integer, minimum: 0, maximum: 23, description: Start hour in PKT } }
+    ServicePattern:
+      allOf:
+        - { $ref: '#/components/schemas/PatternBucket' }
+        - type: object
+          required: [serviceId, serviceName]
+          properties:
+            serviceId: { type: string, format: uuid }
+            serviceName: { type: string }
+    SlotPattern:
+      type: object
+      required: [weekday, hour, total, cancelled, cancellationRate]
+      properties:
+        weekday: { $ref: '#/components/schemas/Weekday' }
+        hour: { type: integer, minimum: 0, maximum: 23 }
+        total: { type: integer }
+        cancelled: { type: integer }
+        cancellationRate: { type: number }
+    CancellationPatterns:
+      type: object
+      required: [lookbackFromUtc, asOfUtc, lookbackDays, minSample, overall, byWeekday, byHour, byService, topSlots]
+      properties:
+        lookbackFromUtc: { type: string, format: date-time }
+        asOfUtc: { type: string, format: date-time }
+        lookbackDays: { type: integer, example: 365 }
+        minSample: { type: integer, example: 5 }
+        overall: { $ref: '#/components/schemas/PatternBucket' }
+        byWeekday: { type: array, items: { $ref: '#/components/schemas/WeekdayPattern' } }
+        byHour: { type: array, items: { $ref: '#/components/schemas/HourPattern' } }
+        byService: { type: array, items: { $ref: '#/components/schemas/ServicePattern' } }
+        topSlots: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/SlotPattern' } }
     ServicePage:
       type: object
       required: [items, totalCount, page, pageSize]

@@ -74,3 +74,19 @@ public sealed record DashboardDto(
     decimal RecoveredBookingValue, decimal RealizedRecoveredValue, decimal LostValue, decimal CancelledValue,
     decimal RecoveryRate, int ConfirmedCount, int CancelledCount, int OpenCaseCount,
     int RecoveredCaseCount, int EligibleCaseCount);
+
+// Rule-based cancellation / no-show risk (not a model). score and level are null when state is notEnoughHistory.
+public sealed record RiskDto(string State, int? Score, string? Level, IReadOnlyList<string> Reasons);
+public sealed record AppointmentRiskDto(
+    Guid AppointmentId, Guid CustomerId, string CustomerName, string ServiceName, string StaffName,
+    DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, DateTimeOffset BookedAtUtc, RiskDto Risk);
+
+public sealed record PatternBucketDto(int Total, int Cancelled, int NoShow, int Completed, decimal CancellationRate, bool EnoughData);
+public sealed record WeekdayPatternDto(string Weekday, int Total, int Cancelled, int NoShow, int Completed, decimal CancellationRate, bool EnoughData);
+public sealed record HourPatternDto(int Hour, int Total, int Cancelled, int NoShow, int Completed, decimal CancellationRate, bool EnoughData);
+public sealed record ServicePatternDto(Guid ServiceId, string ServiceName, int Total, int Cancelled, int NoShow, int Completed, decimal CancellationRate, bool EnoughData);
+public sealed record SlotPatternDto(string Weekday, int Hour, int Total, int Cancelled, decimal CancellationRate);
+public sealed record CancellationPatternsDto(
+    DateTimeOffset LookbackFromUtc, DateTimeOffset AsOfUtc, int LookbackDays, int MinSample, PatternBucketDto Overall,
+    IReadOnlyList<WeekdayPatternDto> ByWeekday, IReadOnlyList<HourPatternDto> ByHour,
+    IReadOnlyList<ServicePatternDto> ByService, IReadOnlyList<SlotPatternDto> TopSlots);

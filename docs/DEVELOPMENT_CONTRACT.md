@@ -1,6 +1,6 @@
-# NafaFlow Development Contract v1.0 (backend-owned)
+# NafaFlow Development Contract v1.1 (backend-owned)
 
-Authoritative machine-readable contract: [`contracts/openapi.yaml`](../contracts/openapi.yaml) (OpenAPI 3.0.3, 37 operations, base `/api/v1`).
+Authoritative machine-readable contract: [`contracts/openapi.yaml`](../contracts/openapi.yaml) (OpenAPI 3.0.3, 39 operations, base `/api/v1`).
 The shared prompt contract is the baseline; this file records where the implementation made a choice the prompt left open.
 Any change needs a version bump here and in `openapi.yaml`, and agreement recorded by the QA/integration owner.
 
@@ -45,6 +45,7 @@ Environment (never commit secrets): `ASPNETCORE_ENVIRONMENT`, `ASPNETCORE_URLS`,
 15. **Lock timeout** (`sp_getapplock` negative result) -> 409 "schedule is busy, retry". Mutations are never retried automatically.
 16. **Dashboard** window `[fromUtc, toUtc)`, max 90 days, both required (400 otherwise); formulas are in `docs/BACKEND.md`. `recoveredBookingValue` is estimated booked value, not payment.
 17. Unknown `/api/*` routes return Problem Details 404 (never the SPA shell). Problem `instance` for offer routes is redacted to `/api/v1/public/offers/{token}`.
+18. **Cancellation risk** (`GET /appointments/risk`, `GET /insights/cancellation-patterns`; owner and staff, read-only, tenant-scoped): `fromUtc` and `toUtc` are both required on the risk list (same 90-day window rule as the dashboard); only confirmed appointments that have not started are returned, so a past window is an empty 200. `risk.state` is `scored` or `notEnoughHistory`; `score` and `level` are null for `notEnoughHistory` (never a fabricated number). The score is deterministic and rule-based, not AI/ML; formula, inputs and limits are in `docs/BACKEND.md`. There is no customer-confirmation signal in the data, so none is used. The patterns endpoint covers the last 365 days and never reads cancellation reason text.
 
 ## Response headers
 All `/api/*` responses: `Cache-Control: no-store`. All responses: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, CSP (`default-src 'self'`, no external hosts).
@@ -53,3 +54,4 @@ All `/api/*` responses: `Cache-Control: no-store`. All responses: `Referrer-Poli
 | Version | Change |
 |---|---|
 | 1.0.0 | Initial contract, 37 operations. |
+| 1.1.0 | Additive: `listAppointmentRisk` (`GET /appointments/risk`) and `getCancellationPatterns` (`GET /insights/cancellation-patterns`), 39 operations. No existing operation changed. |

@@ -8,7 +8,7 @@ schema: [`DATABASE.md`](DATABASE.md); hosting: [`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 ```
 backend/src
-  NafaFlow.Domain          pure rules, no packages: Statuses, SchedulingRules (working hours, overlap), RecoveryScoring
+  NafaFlow.Domain          pure rules, no packages: Statuses, SchedulingRules (working hours, overlap), RecoveryScoring, CancellationRisk
   NafaFlow.Application     DTOs, validation (ErrorBag, Validate.*), AppException family, service interfaces, options
   NafaFlow.Infrastructure  EF Core DbContext (scaffolded), services, RecoveryEngine, BusinessTransaction, DemoSeeder
   NafaFlow.API             composition root: Program.cs, endpoint groups, auth/CSRF/rate limit/headers, Problem Details
@@ -114,6 +114,102 @@ from persisted rows on every request (nothing is cached).
 | `eligibleCaseCount` | cases cancelled before the slot start, excluding `replacementCancelled` |
 | `recoveryRate` | `recoveredCaseCount * 100 / eligibleCaseCount`, rounded to 2 decimals; `0` when nothing is eligible |
 
+## Cancellation risk (rule-based, explainable)
+
+A deterministic score for **confirmed appointments that have not started yet**, so staff can see which bookings are
+more likely to be lost. It is a set of hand-written rules with additive points and a list of reasons, in the same style as
+the recovery ranking. It is **not** AI, machine learning or a trained model, and nothing in the product or API may call it that.
+Code: `Domain/CancellationRisk.cs` (pure scoring), `Infrastructure/Services/CancellationRiskService.cs` (queries),
+endpoints `listAppointmentRisk` and `getCancellationPatterns` (owner and staff, read-only, scoped to the signed-in business).
+
+**Inputs.** All from the business's own appointments with a known outcome (`cancelled`, `noShow`, `completed`) that start in
+the last 365 days (`LookbackDays`); `confirmed` ones are excluded because their outcome is unknown. A cancelled appointment
+counts even when its slot is still in the future. Weekday and hour are PKT (fixed UTC+05:00).
+
+| Input | Meaning |
+|---|---|
+| customer cancelled / noShow / completed | the customer's own counts in this business |
+| booking lead time | `startAtUtc - createdAtUtc`, whole days (rounded down) |
+| slot history | finished and cancelled counts for the same weekday + start hour |
+| service history | finished and cancelled counts for the same service |
+
+**Formula** (reasons are listed in this order; each ends with its signed points):
+
+| Term | Points |
+|---|---|
+| Earlier cancellations by the customer | +10 each, at most 3 counted (max +30) |
+| Earlier no-shows by the customer | +15 each, at most 2 counted (max +30) |
+| Booked 14 or more days ahead / 7 to 13 days ahead | +10 / +5 |
+| Slot cancelled at least 50% / 30% of its finished appointments (needs 5 or more finished) | +15 / +8 |
+| Service cancelled at least 40% / 20% of its finished appointments (needs 5 or more finished) | +10 / +5 |
+| Reliable history: 3 or more completed and no cancellations or no-shows | -10 |
+
+`score` is the sum clamped to 0-100 (the largest possible sum is 95). `level`: **low** below 25, **medium** 25-49, **high** 50 or
+more. If no term applies the reason is "No risk signals in the available history." with score 0. Percent thresholds use
+integer arithmetic, so 30% of 10 is exactly on the line and counts.
+
+**Not enough history.** No number is produced (`state = notEnoughHistory`, `score` and `level` are `null`, one explanatory
+reason) when all three hold: the customer has no usable evidence (fewer than 2 finished appointments and no cancellation or
+no-show), the slot has fewer than 5 finished appointments, and the service has fewer than 5. A customer with a single no-show
+is scored (that no-show is evidence); a customer with one completed visit and nothing else is not.
+
+**Patterns** (`getCancellationPatterns`): finished appointments over the same 365 days, as counts and cancellation rate
+(`cancelled / total x 100`, 2 decimals) by weekday (always 7 entries, Monday first), by start hour and by service (only
+buckets with data), an `overall` bucket, and `topSlots` (up to five weekday + hour slots with the highest cancellation rate among
+slots with 5 or more finished appointments, for example "Tuesday 15:00"). Each bucket has `enoughData` (5 or more finished);
+the UI should show thin buckets as indicative only. Cancellation **reason text is never read, mined or returned**.
+
+**Limits, stated plainly**
+- The weights and thresholds are hand-set starting points, **not fitted to or validated against outcomes**. Do not describe
+  the score as a probability. Tune them after real data exists.
+- There is **no customer-confirmation signal** in the schema (no reminders, replies or confirmation links), so "has the customer
+  confirmed" cannot be an input. Every `confirmed` appointment only means "booked and not cancelled".
+- Small or new businesses mostly get `notEnoughHistory`; that is the intended honest answer, not an error.
+- A cancellation is counted whoever initiated it (the schema does not record that), and no weighting for short-notice versus
+  early cancellation is applied. Replacement appointments created by recovery count like any other booking.
+- History older than 365 days is ignored. There is no seasonality, holiday or weather handling.
+- No sensitive attributes are used; names, phone numbers and notes are never inputs. The score is informational: it does not
+  block bookings, change offers, or contact anyone.
+- History is aggregated in memory per request (bounded by the 365-day window); fine for a salon-sized tenant, to be moved
+  into SQL aggregation if a tenant ever has hundreds of thousands of rows.
+
+**Frontend integration note.** `GET /api/v1/appointments/risk?fromUtc=...&toUtc=...&page=1&pageSize=100` (both dates required,
+window under 90 days, `toUtc` exclusive; a window in the past is an empty list; refetch after a cancel or a new booking).
+Cookie session only, no CSRF header (GET). One item per confirmed future appointment, ordered by start:
+
+```json
+{ "items": [ {
+    "appointmentId": "...", "customerId": "...", "customerName": "Customer A (Zoya)", "serviceName": "Hair Styling",
+    "staffName": "Ayesha", "startAtUtc": "2026-12-08T09:00:00Z", "endAtUtc": "2026-12-08T10:00:00Z", "bookedAtUtc": "2026-12-06T06:00:00Z",
+    "risk": { "state": "scored", "score": 35, "level": "medium",
+              "reasons": ["Earlier cancellations by this customer: 2 +20", "Earlier no-shows by this customer: 1 +15"] } },
+  { "appointmentId": "...", "...": "...",
+    "risk": { "state": "notEnoughHistory", "score": null, "level": null,
+              "reasons": ["Not enough history: this customer has 0 finished appointment(s) and neither this slot nor this service has 5 yet."] } }
+  ], "totalCount": 2, "page": 1, "pageSize": 100 }
+```
+
+Badge rules: `state = scored` -> show `level` (low / medium / high) with `score` and the `reasons` in a tooltip or detail row;
+`state = notEnoughHistory` -> a neutral "Not enough history" badge **without any number**. Join to the calendar on `appointmentId`.
+The label should say "cancellation risk" and may say "rule-based"; never "AI", "ML", "predicted" or a percentage chance.
+`reasons[]` are display strings built on the server, so do not parse them; use `score`, `level` and `state` for logic.
+
+**Verification.** `deployment/scripts/Verify-Risk.ps1` (77 checks) creates disposable tenants, inserts known finished history
+with SQL, and asserts exact scores and reasons for every term and boundary (25 and 50 level lines, caps, the 5-appointment
+sample size, 30% exactly, not-enough-history), tenant isolation, staff access, anonymous 401, range validation, paging, that
+reads do not modify rows, and that cancellation reason text never appears in a response.
+
+### Not built (roadmap) and why
+
+| Idea | Status | Reason |
+|---|---|---|
+| Multi-branch / cross-city waitlist | not built | the schema has one `Business` per tenant and no branches or cities; it needs a branch table, branch-scoped staff, services and slots, and a redesign of tenant scoping and the recovery matching |
+| Waitlist auto-fill with an optional discount | not built | prices are a snapshot taken at booking and there is no pricing or discount engine; a discount would also change what `recoveredBookingValue` and the dashboard mean. Needs a product decision on price rules first |
+| Smart reminder-timing suggestions | not built | no reminder, message, delivery or confirmation data exists, so any "best time to remind" would be invented |
+| "Ask twice" / earlier-ask ordering from risk | not built | no customer-confirmation or reminder channel exists to ask through; the score is shown to staff only and does not reorder recovery candidates or send anything |
+| Predicting cancellation from confirmation status | not built | confirmation status does not exist in the data (see limits above) |
+| Reason categories / text mining of cancel reasons | deliberately not built | reasons are free text; no mining or categorisation is done, so insights use only counts by weekday, hour and service |
+
 ## Configuration
 
 Environment variables use `__` as the section separator. Nothing here is a secret except the connection string (when it
@@ -140,8 +236,12 @@ carries a password) and the seed passwords: keep them in the host's environment,
 dotnet run --project backend/src/NafaFlow.API --urls http://localhost:5080  # API (Development)
 ./deployment/scripts/Smoke-Test.ps1                                        # register -> cancel -> recover -> dashboard (40 checks)
 ./deployment/scripts/Verify-Edges.ps1 -StaffEmail <staff> -StaffPassword <pw>   # roles, tenancy, races, expiry
+./deployment/scripts/Verify-Risk.ps1                                       # cancellation risk + patterns (needs sqlcmd for history fixtures)
 ./database/verification/Run-Verification.ps1 -Server '.\SQLEXPRESS'        # schema probes on a throwaway test database
 ```
+
+`Verify-Risk.ps1` inserts its history rows with `sqlcmd` into its own freshly registered synthetic tenants only, refuses any database
+other than `NafaFlow` or `NafaFlow_Test_*`, and also does not clean up.
 
 `Verify-Edges.ps1` needs the demo seed (for the staff account) and a second API instance with
 `NafaFlow__OfferExpiryMinutes=0` on another port (`-ShortExpiryUrl`) to test expiry. Both scripts create their own
@@ -152,6 +252,11 @@ Checks run before hand-off: 40/40 smoke checks and the full edge suite on the fi
 `NafaFlow_Test_<runId>` database; runtime `/openapi/v1.json` compared with the checked-in contract (37 operations, operation
 ids, parameters and success codes identical); `dotnet list package --vulnerable --include-transitive` clean; Release
 `dotnet publish` succeeds.
+
+Re-run after adding cancellation risk (contract 1.1.0, 39 operations), on a Debug build of the committed sources: smoke 40/40,
+edge suite 64/64 (with a disposable staff account), `Verify-Risk.ps1` 77/77, schema verification passed, runtime OpenAPI and
+contract identical (39 operations), `dotnet build` 0 warnings and 0 errors in Debug and Release. The vulnerability scan and
+`dotnet publish` were not repeated for this addition (no package or publish change).
 
 ## Known limitations and notes
 

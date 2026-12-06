@@ -117,6 +117,14 @@ public static class TenantEndpoints
         secured.MapGet("/dashboard", async (DateTimeOffset? fromUtc, DateTimeOffset? toUtc, IDashboardService s, CancellationToken ct) =>
                 Results.Ok(await s.GetAsync(fromUtc, toUtc, ct)))
             .WithName("getDashboard").Produces<DashboardDto>();
+
+        // Rule-based cancellation risk (no model); read-only for owner and staff
+        secured.MapGet("/appointments/risk", async (DateTimeOffset? fromUtc, DateTimeOffset? toUtc, int? page, int? pageSize,
+                ICancellationRiskService s, CancellationToken ct) => Results.Ok(await s.ListRiskAsync(fromUtc, toUtc, page, pageSize, ct)))
+            .WithName("listAppointmentRisk").Produces<PageResult<AppointmentRiskDto>>();
+        secured.MapGet("/insights/cancellation-patterns", async (ICancellationRiskService s, CancellationToken ct) =>
+                Results.Ok(await s.GetPatternsAsync(ct)))
+            .WithName("getCancellationPatterns").Produces<CancellationPatternsDto>();
     }
 
     // Token-addressed customer response: no session, rate limited, never cached
