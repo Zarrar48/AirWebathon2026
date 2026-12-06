@@ -6,6 +6,7 @@ import { AuthProvider } from '@/features/auth/AuthProvider'
 import { ApiError } from '@/services/http'
 import { router } from '@/routes/router'
 import { PwaProvider } from '@/hooks/pwa'
+import { SplashGate } from '@/components/brand/SplashScreen'
 
 // No automatic retries for client errors; mutations are never retried
 const queryClient = new QueryClient({
@@ -26,7 +27,9 @@ export function App() {
         <ToastProvider>
           <PwaProvider>
             <AuthProvider>
-              <RouterProvider router={router} />
+              <SplashGate>
+                <RouterProvider router={router} />
+              </SplashGate>
             </AuthProvider>
           </PwaProvider>
         </ToastProvider>

@@ -226,3 +226,14 @@ input[type='range'].nf-range::-moz-range-thumb {
 input[type='range'].nf-range:hover::-webkit-slider-thumb { transform: scale(1.12); }
 input[type='range'].nf-range:focus-visible { outline: none; }
 input[type='range'].nf-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--nf-accent), 0 0 0 5px var(--nf-ink); }
+
+/* Welcome / splash screen (SplashGate): mark pops in, two rings ripple out, wordmark and tagline rise, a thin bar sweeps */
+@keyframes nf-splash-mark { 0% { opacity: 0; transform: scale(0.7) rotate(-8deg); } 60% { opacity: 1; transform: scale(1.06) rotate(0); } 100% { opacity: 1; transform: none; } }
+@keyframes nf-splash-ring { 0% { opacity: 0.7; transform: scale(0.8); } 100% { opacity: 0; transform: scale(2.4); } }
+.nf-splash-mark { animation: nf-splash-mark 900ms var(--nf-ease-out) both; }
+.nf-splash-ring { position: absolute; width: 7rem; height: 7rem; border-radius: 9999px; border: 1.5px solid rgb(250 248 247 / 0.5); animation: nf-splash-ring 1600ms ease-out 300ms both; }
+.nf-splash-ring-2 { animation-delay: 700ms; }
+.nf-splash-word { animation: nf-rise 700ms var(--nf-ease-out) 500ms both; }
+.nf-splash-tag { animation: nf-rise 700ms var(--nf-ease-out) 700ms both; }
+.nf-splash-bar { position: absolute; bottom: 14vh; width: min(14rem, 50vw); height: 2px; overflow: hidden; background: rgb(250 248 247 / 0.15); }
+.nf-splash-bar::after { content: ''; position: absolute; inset: 0; width: 40%; background: rgb(250 248 247 / 0.85); animation: nf-progress 1100ms ease-in-out infinite; }
