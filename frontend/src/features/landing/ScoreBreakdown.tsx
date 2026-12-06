@@ -15,7 +15,7 @@ export function ScoreBreakdown() {
   let offset = 0
   return (
     <div className="border border-porcelain/25 bg-porcelain/5 p-5 sm:p-6">
-      <div className="flex items-end justify-between gap-4 border-b border-porcelain/20 pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-porcelain/20 pb-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent/80">Why Mariam ranks first</p>
           <p className="mt-1 text-sm text-accent/70">Sample candidate for a 2:00 PM Hair Styling slot</p>

@@ -280,14 +280,14 @@ export default function LandingPage() {
             </Reveal>
             <Reveal delay={0.08}>
               <div className="border border-ink bg-surface">
-                <div className="flex items-end justify-between gap-4 border-b border-ink bg-accent px-6 py-5">
-                  <p className="display tnum text-5xl font-semibold leading-none">PKR 2,999</p>
+                <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-ink bg-accent px-5 py-5 sm:px-6">
+                  <p className="display tnum text-[2.6rem] font-semibold leading-none sm:text-5xl">PKR 2,999</p>
                   <p className="pb-1 text-sm">per business, per month<br /><span className="text-muted">proposed price</span></p>
                 </div>
                 <ul className="flex flex-col gap-2.5 px-6 py-5 text-sm">
                   {['Unlimited appointments and waitlist', 'Ranked recovery cases and secure offers', 'Dashboard with at-risk, recovered and realized value', 'Owner and staff roles'].map((t) => <li key={t} className="flex gap-2.5"><Icon name="check" size={16} strokeWidth={2.5} className="mt-0.5 shrink-0 text-success" />{t}</li>)}
                 </ul>
-                <div className="border-t border-line px-6 py-4"><Link to="/register" className={cn(buttonClasses('primary', 'lg'), 'w-full')}>Create a free demo workspace</Link></div>
+                <div className="border-t border-line px-4 py-4 sm:px-6"><Link to="/register" className={cn(buttonClasses('primary', 'lg'), 'w-full px-4')}>Create a demo workspace</Link></div>
               </div>
             </Reveal>
           </div>

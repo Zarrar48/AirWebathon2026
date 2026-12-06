@@ -61,10 +61,10 @@ export default function DashboardPage() {
     <>
       <PageHeader eyebrow={session?.business.name} title={`${greeting()}, ${session?.user.name.split(' ')[0] ?? ''}`} description={`Showing ${label} (PKT), by appointment start time.`} />
       <div className="mb-6 flex flex-wrap items-end gap-3">
-        <div role="group" aria-label="Date range" className="flex flex-wrap gap-1.5 rounded-lg border border-line bg-surface p-1">
+        <div role="group" aria-label="Date range" className="grid w-full grid-cols-2 gap-1 rounded-lg border border-line bg-surface p-1 sm:flex sm:w-auto sm:flex-wrap sm:gap-1.5">
           {presets.map((p) => (
             <button key={p.id} type="button" aria-pressed={preset === p.id} onClick={() => setPreset(p.id)}
-              className={cn('min-h-10 rounded-md px-3.5 text-sm font-semibold transition-colors', preset === p.id ? 'bg-action text-surface' : 'text-ink hover:bg-blush')}>{p.label}</button>
+              className={cn('min-h-10 rounded-md px-3.5 text-center text-sm font-semibold transition-colors', preset === p.id ? 'bg-action text-surface' : 'text-ink hover:bg-blush')}>{p.label}</button>
           ))}
         </div>
         {preset === 'custom' ? (
