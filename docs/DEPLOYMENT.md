@@ -18,6 +18,18 @@ browser --HTTPS--> IIS (ASP.NET Core Module V2, in-process) --> NafaFlow.API.dll
 
 No public host has been provided, so **nothing is deployed yet**. The commands below are the intended procedure.
 
+### Single package with `efbundle.exe` (6 December 2026)
+
+`Publish-NafaFlow.ps1` now builds **one package (and one zip) holding the API, the built web app and `efbundle.exe`**. IIS serves the web app and the API from
+one site, so both live on one domain. `efbundle.exe` is a self-contained EF Core migrations bundle that creates the database and applies the schema scripts, so the VM
+needs no SDK, no `sqlcmd` and no PowerShell SQL module. `appsettings.Production.json` points the app at `Server=.` (the default SQL Server instance on the VM).
+
+| Verified on the development machine | Not verified |
+|---|---|
+| One command builds frontend + API + `efbundle.exe` + zip (about 45 s, 52 MB zip, SHA-256 file next to it); the build fails if a `database/schema` script has no migration | A real install with `Install-NafaFlow.ps1` on IIS (no IIS on this machine; only a `-WhatIf` dry run and the connection-string rewrite were run) |
+| `efbundle.exe` on a new database: creates it, applies 001-008, schema identical to the `Apply-Database.ps1` result (columns, constraints, indexes); a rerun is a no-op; a database built by the script path is adopted without re-running scripts; a database built only to 006 is upgraded with 007-008 | `Server=.` against a real default instance (this machine only has `.\SQLEXPRESS`; the shipped default was checked to be the value the app reads: with it the app answers 503/500 here) |
+| The extracted zip run in `Production` mode: SPA, deep links and `/api/v1/*` on one origin, `/openapi` and config files 404, Smoke 40/40, UserManagement 106/106 on a database created by the packaged `efbundle.exe`; the connection read only from `appsettings.Production.json` also passes Smoke 40/40 | HTTPS binding, `Secure` cookies, WebSockets and the Hosting Bundle on the VM |
+
 ## Frontend integration (verified locally against `origin/feature/frontend` @ 6c8a86e)
 
 - **Dev**: API `http://localhost:5080` + `npm run dev` in `frontend/` (Vite on 5173 proxies `/api` to 5080; `VITE_USE_MOCKS` must stay `false`). Needs Node 22+.
@@ -36,7 +48,7 @@ No public host has been provided, so **nothing is deployed yet**. The commands b
   needed for live updates at `/hubs/live`. Without it the app still works: the browser silently falls back to long polling (one
   held request per open workspace). `web.config` needs no WebSocket setting (the module is on by default once installed);
   do not add `<webSocket enabled="false" />`.
-- SQL Server 2019+ reachable from the host (Express is fine for the demo). `sqlcmd` on the path.
+- SQL Server 2019+ on the VM as the **default instance** (`.`; Express is fine for the demo). The Windows account that runs the installer must be allowed to create databases (`dbcreator`/`sysadmin`). `sqlcmd` is **not** needed.
 - A TLS certificate in `LocalMachine\My` for the public host name.
 - A build machine (can be the same) with .NET SDK 10, Node 20+ (for the frontend) and Git.
 
@@ -44,20 +56,23 @@ No public host has been provided, so **nothing is deployed yet**. The commands b
 
 ```powershell
 git checkout feature/backend   # or main once merged
-./deployment/scripts/Publish-NafaFlow.ps1                       # npm ci + npm run build for ./frontend, then dotnet publish
+./deployment/scripts/Publish-NafaFlow.ps1                       # npm ci + npm run build for ./frontend, dotnet publish, efbundle.exe, zip
 ./deployment/scripts/Publish-NafaFlow.ps1 -FrontendDist C:\build\dist   # alternative: use an existing frontend build
+./deployment/scripts/Publish-NafaFlow.ps1 -NoZip                # folder only
 ```
 
-Result in `deployment/artifacts/package/` (ignored by git): `app\` (site content), `database\` (schema + runner), `scripts\`
-(installer), `manifest.json` (commit, build time, SHA-256 of the API DLL and `index.html`). The script **stops with an error** if
-`index.html` or the `.js/.css` assets are missing, so a broken frontend build never becomes a package. Copy the folder to the
-host.
+Result in `deployment/artifacts/` (ignored by git): `package\` and `NafaFlow-<commit>-win-x64.zip` with `NafaFlow-<commit>-win-x64.zip.sha256`.
+The package holds `app\` (site content: API, `web.config`, `appsettings.Production.json`, `wwwroot\` with the web app), `database\` (`efbundle.exe` about 115 MB
+self-contained, the SQL it embeds for review, `Apply-Database.ps1` as a fallback), `scripts\` (installer), `INSTALL.md` and `manifest.json` (commit, build time,
+SHA-256 of the API DLL, `index.html` and `efbundle.exe`). The script **stops with an error** if `index.html` or the `.js/.css` assets are missing (a broken
+frontend build never becomes a package) or if `database/schema` and `backend/src/NafaFlow.Migrations/SchemaMigrations.cs` disagree (see section 6). Copy the zip to
+the VM, check its SHA-256, extract it.
 
 ## 3. Install (IIS host, elevated PowerShell)
 
 ```powershell
 ./scripts/Install-NafaFlow.ps1 -PackagePath C:\drop\package -PublicBaseUrl https://nafaflow.example.com `
-    -HostName nafaflow.example.com -HttpsPort 443 -CertThumbprint <thumbprint> -SqlServer '.\SQLEXPRESS'
+    -HostName nafaflow.example.com -HttpsPort 443 -CertThumbprint <thumbprint>      # SQL Server defaults to '.', database NafaFlow
 # preview without changing anything:
 ./scripts/Install-NafaFlow.ps1 -PackagePath C:\drop\package -PublicBaseUrl https://nafaflow.example.com -WhatIf
 ```
@@ -65,9 +80,11 @@ host.
 What it does, in order (all idempotent): checks the package and the Hosting Bundle; copies the existing site to
 `C:\ProgramData\NafaFlow\releases\<timestamp>`; stops the pool; copies the new content; writes the environment variables into
 `web.config`; creates the app pool (**No Managed Code**, `ApplicationPoolIdentity`) and the site with HTTP/HTTPS bindings; grants
-`IIS APPPOOL\NafaFlow` read on the site, modify on `logs\` and on the Data Protection key folder; applies the schema; creates
-the SQL login/user for the app pool identity with `db_datareader` + `db_datawriter` only; starts the pool and requires
-`GET /api/v1/health` to answer 200. Use `-SkipDatabase` if a DBA manages the database, then run the SQL in section 6 yourself.
+`IIS APPPOOL\NafaFlow` read on the site, modify on `logs\` and on the Data Protection key folder; **runs `database\efbundle.exe`** (creates the database if
+absent, applies only the missing schema scripts); creates the SQL login/user for the app pool identity with `db_datareader` + `db_datawriter` only (through
+.NET, no `sqlcmd`); starts the pool and requires `GET /api/v1/health` to answer 200 (the health check also needs the database). Use `-SkipDatabase` if a DBA
+manages the database, then run section 6 yourself. A different SQL Server or database name: `-SqlServer sql01 -Database NafaFlowProd` (the installer then rewrites
+the connection string in `appsettings.Production.json`).
 
 ### Manual equivalent (if the script cannot be used)
 
@@ -80,13 +97,14 @@ the SQL login/user for the app pool identity with `db_datareader` + `db_datawrit
 
 ## 4. Configuration
 
-All values are environment variables (double underscore for sections). Nothing secret has to live in the repository or in
-`web.config`: with Windows authentication to SQL Server the connection string holds no password.
+The connection string is in `appsettings.Production.json` inside the package (`Server=.`, Windows authentication, no password). Everything that depends on the
+domain or the host is an environment variable in `web.config` (double underscore for sections), written by the installer. Nothing secret has to live in the
+repository or in `web.config`.
 
 | Variable | Production value |
 |---|---|
 | `ASPNETCORE_ENVIRONMENT` | `Production` (hides `/openapi`, enables HSTS, ignores `appsettings.Development.json`) |
-| `ConnectionStrings__DefaultConnection` | `Server=<host>;Database=NafaFlow;Trusted_Connection=True;TrustServerCertificate=True` (use a trusted certificate and drop `TrustServerCertificate` when possible) |
+| `ConnectionStrings__DefaultConnection` | not set by default: the shipped `appsettings.Production.json` has `Server=.;Database=NafaFlow;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=True`. A real environment variable of this name overrides it |
 | `NafaFlow__PublicBaseUrl` | the public origin, e.g. `https://nafaflow.example.com` (used to build offer links) |
 | `NafaFlow__RequireSecureCookies` | `true` (cookies only over HTTPS) |
 | `NafaFlow__DataProtectionKeyPath` | `C:\ProgramData\NafaFlow\keys` (must survive recycles and redeploys; back it up) |
@@ -107,7 +125,22 @@ store, never in the repository, a script argument that is logged, or `web.config
 
 ## 6. Database
 
-Apply from the package (idempotent, records versions in `dbo.SchemaVersions`):
+The installer runs this for you. By hand, from the package (idempotent; creates the database when absent, applies only missing scripts, each script also
+records itself in `dbo.SchemaVersions`):
+
+```powershell
+./database/efbundle.exe --connection "Server=.;Database=NafaFlow;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=True"
+./database/efbundle.exe --connection "..." --verbose          # shows the SQL it runs
+```
+
+How it works: `backend/src/NafaFlow.Migrations` is a small project whose EF migrations each embed one `database/schema/NNN_*.sql` file **verbatim** and run it
+(`000_create_database.sql` is not a migration: EF creates the database from the connection string). The SQL scripts remain the only schema authority and are never
+edited once applied; the EF model of the app is still scaffolded from the live database. A migration skips a script already recorded in `dbo.SchemaVersions`,
+so a database built earlier by `Apply-Database.ps1` is adopted and the two tools can be mixed. Migrations are forward-only (no `Down`). EF keeps its own list in
+`dbo.__EFMigrationsHistory`. **Adding a schema script**: write `database/schema/009_<what>.sql` as before, then append its class (next id and file name) to
+`SchemaMigrations.cs`; `Publish-NafaFlow.ps1` fails when a script and a class disagree.
+
+`Apply-Database.ps1` (needs `sqlcmd`) stays as a fallback and for development databases:
 
 ```powershell
 ./database/Apply-Database.ps1 -Server 'sqlhost' -Database NafaFlow -AllowOtherName   # drop -AllowOtherName if the name is NafaFlow
@@ -123,7 +156,7 @@ ALTER ROLE db_datareader ADD MEMBER [IIS APPPOOL\NafaFlow];
 ALTER ROLE db_datawriter ADD MEMBER [IIS APPPOOL\NafaFlow];
 ```
 
-The runtime account has no DDL rights: schema changes are always a deliberate `Apply-Database.ps1` run by an administrator.
+The runtime account has no DDL rights: schema changes are always a deliberate `efbundle.exe` (or `Apply-Database.ps1`) run by an administrator.
 Take a backup first (`BACKUP DATABASE NafaFlow TO DISK = N'D:\Backups\NafaFlow_<date>.bak' WITH CHECKSUM`).
 
 ## 7. Verify after every deploy

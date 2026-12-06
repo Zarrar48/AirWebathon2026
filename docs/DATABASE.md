@@ -1,7 +1,9 @@
 # NafaFlow database
 
 SQL Server (developed against 2025 Express, compatible with 2019+). The scripts in `database/schema/` are the **schema
-authority**. EF Core is generated from the live database (database-first) and EF migrations are not used.
+authority**. EF Core is generated from the live database (database-first). EF migrations are used for one thing only: delivery. `backend/src/NafaFlow.Migrations` wraps
+each script (embedded verbatim, one migration per script) so `dotnet ef migrations bundle` can build `efbundle.exe`, which creates the database and applies the scripts on
+a VM without SDK or `sqlcmd` (see docs/DEPLOYMENT.md section 6). Migrations are never generated from a model, and a new script needs its class in `SchemaMigrations.cs`.
 
 ## Files
 

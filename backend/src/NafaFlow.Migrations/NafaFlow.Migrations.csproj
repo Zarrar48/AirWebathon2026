@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Delivery wrapper for the SQL schema scripts, nothing else.
+    database/schema/NNN_*.sql stay the only schema authority (hand-written, forward-only, never edited once applied).
+    Each script is embedded verbatim and run by one EF migration, so `dotnet ef migrations bundle` can produce a single
+    efbundle.exe that creates the database and applies every script on a host that has no SDK, no sqlcmd and no PowerShell module.
+    No entity model lives here and `migrations add` is never used to generate schema: the EF model of the app is still scaffolded
+    from the live database (NafaFlow.Infrastructure/Persistence/Generated). This project is not referenced by the API.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>NafaFlow.Migrations</RootNamespace>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.11">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <!-- Transitive via Microsoft.Data.SqlClient. Pinned like NafaFlow.Infrastructure (GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7). -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+  </ItemGroup>
+
+  <!-- Every numbered script except 000 (database creation is done by EF from the connection string) -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\database\schema\*.sql" Exclude="..\..\..\database\schema\000_*.sql" LogicalName="Schema/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

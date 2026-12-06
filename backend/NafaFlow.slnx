@@ -4,5 +4,6 @@
     <Project Path="src/NafaFlow.Application/NafaFlow.Application.csproj" />
     <Project Path="src/NafaFlow.Domain/NafaFlow.Domain.csproj" />
     <Project Path="src/NafaFlow.Infrastructure/NafaFlow.Infrastructure.csproj" />
+    <Project Path="src/NafaFlow.Migrations/NafaFlow.Migrations.csproj" />
   </Folder>
 </Solution>

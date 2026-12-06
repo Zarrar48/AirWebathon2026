@@ -10,17 +10,17 @@ One IIS site, ASP.NET Core Module V2 in-process, app pool **No Managed Code** + 
 
 ## Procedure
 ```powershell
-./deployment/scripts/Publish-NafaFlow.ps1                         # npm ci/build + dotnet publish -> deployment/artifacts/package
+./deployment/scripts/Publish-NafaFlow.ps1                         # npm ci/build + dotnet publish + efbundle.exe -> deployment/artifacts/package and NafaFlow-<commit>-win-x64.zip
 ./deployment/scripts/Publish-NafaFlow.ps1 -FrontendDist <dist>    # when the frontend is built elsewhere
 # on the host, elevated:
 ./scripts/Install-NafaFlow.ps1 -PackagePath <package> -PublicBaseUrl https://<host> -HostName <host> -HttpsPort 443 -CertThumbprint <thumb>
 ./scripts/Install-NafaFlow.ps1 ... -WhatIf                        # preview
 ```
-The publish script fails (no package) when `index.html` or `.js/.css` assets are missing: a package without a frontend is a broken release.
+The publish script fails (no package) when `index.html` or `.js/.css` assets are missing: a package without a frontend is a broken release. It also fails when a `database/schema` script has no migration class in `backend/src/NafaFlow.Migrations/SchemaMigrations.cs`. The package is API + web app (one site, one domain) + `database\efbundle.exe`; the SQL server defaults to `.` (shipped `appsettings.Production.json`), no sqlcmd/SDK needed on the VM.
 
 ## Rules
 - Environment, not files: `ASPNETCORE_ENVIRONMENT=Production`, `ConnectionStrings__DefaultConnection` (Windows auth -> no password), `NafaFlow__PublicBaseUrl` (public origin, used in offer links), `NafaFlow__RequireSecureCookies=true`, `NafaFlow__DataProtectionKeyPath=C:\ProgramData\NafaFlow\keys`. No secret in the repo, in `web.config` under source control, or in logged arguments.
-- App identity: read on the site, modify only on `logs\` and the key folder; SQL `db_datareader` + `db_datawriter` only (no DDL). Schema changes are a separate admin step (`Apply-Database.ps1`), after a backup.
+- App identity: read on the site, modify only on `logs\` and the key folder; SQL `db_datareader` + `db_datawriter` only (no DDL). Schema changes are a separate admin step (`database\efbundle.exe`, or `Apply-Database.ps1`), after a backup.
 - Data Protection keys must outlive recycles/deploys, or everyone is logged out and CSRF tokens break.
 - Demo seed (`NafaFlow__DemoSeedEnabled`) stays off unless the host is explicitly a labelled demo with synthetic data.
 - Keep the previous release under `C:\ProgramData\NafaFlow\releases\<timestamp>`; rollback = stop pool, robocopy it back, start pool.

@@ -13,6 +13,11 @@
     </PackageReference>
   </ItemGroup>
 
+  <!-- The development settings (.\SQLEXPRESS) are for developer machines only: they never go to the IIS host -->
+  <ItemGroup>
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

@@ -4,12 +4,15 @@
   Installs or upgrades NafaFlow on a Windows IIS host from a package built by Publish-NafaFlow.ps1.
 .DESCRIPTION
   Idempotent. Creates an app pool (No Managed Code, ApplicationPoolIdentity), a site, folder permissions, the Data Protection
-  key folder, writes the environment variables into web.config, applies the database schema, grants the app pool identity
-  least-privilege access (db_datareader + db_datawriter) and checks /api/v1/health. The previous site content is copied to
+  key folder, writes the domain-specific settings into web.config, runs database\efbundle.exe (creates the database on first run, then
+  applies only the missing schema scripts), grants the app pool identity least-privilege access (db_datareader + db_datawriter) and
+  checks /api/v1/health. The SQL server defaults to "." (the default instance on this VM); the connection string lives in the shipped
+  appsettings.Production.json and is rewritten only when -SqlServer or -Database differ from it. The previous site content is copied to
   <DataPath>\releases\<timestamp> first, so a rollback is a folder copy (see docs/DEPLOYMENT.md).
-  Requires: elevated PowerShell, IIS with the ASP.NET Core Hosting Bundle (.NET 10), sqlcmd. Use -WhatIf to preview.
+  Requires: elevated PowerShell, IIS with the ASP.NET Core Hosting Bundle (.NET 10), a SQL Server the installing account may create
+  databases on. No SDK and no sqlcmd. Use -WhatIf to preview.
 .EXAMPLE
-  ./Install-NafaFlow.ps1 -PackagePath C:\drop\package -PublicBaseUrl https://nafaflow.example.com -HttpsPort 443 -CertThumbprint <thumbprint>
+  ./Install-NafaFlow.ps1 -PackagePath C:\drop\package -PublicBaseUrl https://nafaflow.example.com -HostName nafaflow.example.com -HttpsPort 443 -CertThumbprint <thumbprint>
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
@@ -22,7 +25,7 @@ param(
     [int]$HttpPort = 80,
     [int]$HttpsPort = 0,
     [string]$CertThumbprint,
-    [string]$SqlServer = '.\SQLEXPRESS',
+    [string]$SqlServer = '.',
     [string]$Database = 'NafaFlow',
     [switch]$SkipDatabase
 )
@@ -37,6 +40,10 @@ function Step([string]$m) { Write-Host "==> $m" }
 if (-not (Test-Path (Join-Path $app 'NafaFlow.API.dll'))) { throw "Not a NafaFlow package: $app\NafaFlow.API.dll missing." }
 if (-not (Test-Path (Join-Path $app 'wwwroot\index.html'))) { throw "Package has no frontend: $app\wwwroot\index.html missing." }
 if ($Database -notmatch '^[A-Za-z0-9_]+$') { throw "Unsafe database name '$Database'." }
+if ($SiteName -notmatch '^[A-Za-z0-9_.-]+$') { throw "Unsafe site name '$SiteName'." }
+if (-not $SkipDatabase -and -not (Test-Path (Join-Path $PackagePath 'database\efbundle.exe')) -and -not (Test-Path (Join-Path $PackagePath 'database\Apply-Database.ps1'))) {
+    throw "Package has neither database\efbundle.exe nor database\Apply-Database.ps1. Rebuild it with Publish-NafaFlow.ps1 or use -SkipDatabase."
+}
 if ($HttpsPort -gt 0 -and -not $CertThumbprint) { throw '-HttpsPort needs -CertThumbprint (a certificate already in LocalMachine\My).' }
 if ($PublicBaseUrl -notmatch '^https?://[^/\s]+$') { throw "-PublicBaseUrl must be an origin such as https://nafaflow.example.com (no path)." }
 
@@ -80,11 +87,24 @@ if ($PSCmdlet.ShouldProcess($SitePath, 'Copy release content')) {
     if ($LASTEXITCODE -ge 8) { throw "Copy failed (robocopy exit $LASTEXITCODE)." }
 }
 
-# --- web.config environment (no secrets: SQL uses Windows authentication as the app pool identity) -------------------
-$conn = "Server=$SqlServer;Database=$Database;Trusted_Connection=True;TrustServerCertificate=True"
+# --- Connection string: appsettings.Production.json ships with "Server=." (default instance on the VM, Windows authentication, no password).
+#     It is rewritten only when another server or database name is requested.
+$conn = "Server=$SqlServer;Database=$Database;Trusted_Connection=True;TrustServerCertificate=True;Encrypt=True"
+$prodSettings = Join-Path $SitePath 'appsettings.Production.json'
+if ($SqlServer -ne '.' -or $Database -ne 'NafaFlow') {
+    if ($PSCmdlet.ShouldProcess($prodSettings, "Set the connection string to server '$SqlServer', database '$Database'")) {
+        if (-not (Test-Path $prodSettings)) { throw "$prodSettings is missing; the package is incomplete." }
+        $json = [System.IO.File]::ReadAllText($prodSettings)
+        $escaped = $conn.Replace('\', '\\')
+        $updated = [regex]::Replace($json, '("DefaultConnection"\s*:\s*")[^"]*(")', { param($m) $m.Groups[1].Value + $escaped + $m.Groups[2].Value })
+        if ($updated -eq $json) { throw 'Could not find "DefaultConnection" in appsettings.Production.json.' }
+        [System.IO.File]::WriteAllText($prodSettings, $updated, (New-Object System.Text.UTF8Encoding($false)))
+    }
+}
+
+# --- web.config environment: only values that depend on the domain and the host (no secrets) ---------------------------
 $envVars = [ordered]@{
     ASPNETCORE_ENVIRONMENT                 = 'Production'
-    'ConnectionStrings__DefaultConnection' = $conn
     'NafaFlow__PublicBaseUrl'              = $PublicBaseUrl
     'NafaFlow__RequireSecureCookies'       = $(if ($useHttps -or $PublicBaseUrl.StartsWith('https')) { 'true' } else { 'false' })
     'NafaFlow__DataProtectionKeyPath'      = $keysPath
@@ -128,18 +148,30 @@ if ($isAdmin) {
 }
 
 # --- Database ---------------------------------------------------------------------------------------------------------
-if (-not $SkipDatabase -and $PSCmdlet.ShouldProcess("$SqlServer/$Database", 'Apply schema and grant app pool access')) {
-    Step 'Applying the database schema'
-    & (Join-Path $PackagePath 'database\Apply-Database.ps1') -Server $SqlServer -Database $Database -AllowOtherName
-    $sql = @"
-IF SUSER_ID(N'$identity') IS NULL CREATE LOGIN [$identity] FROM WINDOWS;
-USE [$Database];
+function Invoke-SqlText([string]$Server, [string]$Db, [string]$Text) {
+    # System.Data.SqlClient ships with Windows PowerShell: no sqlcmd needed on the VM
+    $c = New-Object System.Data.SqlClient.SqlConnection "Server=$Server;Database=$Db;Trusted_Connection=True;TrustServerCertificate=True"
+    try { $c.Open(); $cmd = $c.CreateCommand(); $cmd.CommandText = $Text; [void]$cmd.ExecuteNonQuery() } finally { $c.Dispose() }
+}
+if (-not $SkipDatabase -and $PSCmdlet.ShouldProcess("$SqlServer/$Database", 'Create or upgrade the database and grant app pool access')) {
+    $efbundle = Join-Path $PackagePath 'database\efbundle.exe'
+    if (Test-Path $efbundle) {
+        Step "Creating or upgrading database '$Database' on '$SqlServer' with efbundle.exe"
+        & $efbundle --connection $conn
+        if ($LASTEXITCODE -ne 0) { throw "efbundle.exe failed (exit $LASTEXITCODE). The installing account needs permission to create databases on '$SqlServer'." }
+    } else {
+        Write-Warning 'database\efbundle.exe not found; falling back to Apply-Database.ps1 (needs sqlcmd).'
+        & (Join-Path $PackagePath 'database\Apply-Database.ps1') -Server $SqlServer -Database $Database -AllowOtherName
+    }
+    Step "Granting $identity read/write on '$Database' (no DDL rights)"
+    try {
+        Invoke-SqlText $SqlServer 'master' "IF SUSER_ID(N'$identity') IS NULL CREATE LOGIN [$identity] FROM WINDOWS;"
+        Invoke-SqlText $SqlServer $Database @"
 IF USER_ID(N'$identity') IS NULL CREATE USER [$identity] FOR LOGIN [$identity];
 ALTER ROLE db_datareader ADD MEMBER [$identity];
 ALTER ROLE db_datawriter ADD MEMBER [$identity];
 "@
-    sqlcmd -S $SqlServer -E -C -b -Q $sql
-    if ($LASTEXITCODE -ne 0) { throw 'Granting database access failed. Create the login/user manually, see docs/DEPLOYMENT.md.' }
+    } catch { throw "Granting database access failed: $($_.Exception.Message) Create the login/user manually, see docs/DEPLOYMENT.md." }
 }
 
 # --- Start and health check -------------------------------------------------------------------------------------------

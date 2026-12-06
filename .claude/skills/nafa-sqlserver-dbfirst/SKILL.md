@@ -6,7 +6,7 @@ description: Use when changing the NafaFlow SQL Server schema, constraints or in
 # NafaFlow SQL Server, database-first
 
 ## Rules
-- `database/schema/NNN_*.sql` is the **only** schema authority. No EF migrations. Applied scripts are never edited: a change is a new numbered script, recorded in `dbo.SchemaVersions` by `Apply-Database.ps1`.
+- `database/schema/NNN_*.sql` is the **only** schema authority. No model-driven EF migrations: the only EF migrations are the delivery wrapper in `backend/src/NafaFlow.Migrations` (one class per script in `SchemaMigrations.cs`, script embedded verbatim) that builds `efbundle.exe`. Applied scripts are never edited: a change is a new numbered script **plus its class there** (`Publish-NafaFlow.ps1` fails otherwise), recorded in `dbo.SchemaVersions` by the script itself.
 - Only touch databases named `NafaFlow` or `NafaFlow_Test_*`. The SQL Express instance holds other people's databases. Never drop/truncate `NafaFlow`.
 - Every tenant table: `BusinessId`, `UNIQUE (BusinessId, Id)`, and **composite FKs** `(BusinessId, XId)` to other tenant tables so a row can never reference another tenant. No cascading FKs.
 - Invariants live in the database too: filtered unique indexes for "one pending offer per case", "one replacement per case", etc.; CHECK constraints for statuses, ranges, phone format, UTC offset (`DATEPART(TZOFFSET, col) = 0`), `EndAtUtc > StartAtUtc`.
