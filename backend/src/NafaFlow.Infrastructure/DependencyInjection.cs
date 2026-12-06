@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IRecoveryService, RecoveryService>();
         services.AddScoped<IPublicOfferService, PublicOfferService>();
         services.AddScoped<IDashboardService, DashboardService>();
+        services.AddScoped<IDatabaseProbe, DatabaseProbe>();
         services.AddHostedService<DemoSeeder>();
         return services;
     }

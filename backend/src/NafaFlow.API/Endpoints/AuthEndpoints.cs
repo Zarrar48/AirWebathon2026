@@ -13,17 +13,11 @@ public static class AuthEndpoints
 {
     public static void MapAuth(this IEndpointRouteBuilder api)
     {
-        api.MapGet("/health", async (NafaFlow.Infrastructure.Persistence.NafaFlowDbContext db, CancellationToken ct) =>
-        {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(3));
-            try
-            {
-                if (await db.Database.CanConnectAsync(timeout.Token)) return Results.Ok(new { status = "healthy" });
-            }
-            catch (Exception) { /* details are intentionally not exposed */ }
-            return Results.Problem(statusCode: 503, title: "Service unavailable", detail: "The database is not ready.");
-        }).WithName("getHealth").Produces(200).ProducesProblem(503);
+        api.MapGet("/health", async (IDatabaseProbe probe, CancellationToken ct) =>
+            await probe.IsReadyAsync(ct)
+                ? Results.Ok(new { status = "healthy" })
+                : Results.Problem(statusCode: 503, title: "Service unavailable", detail: "The database is not ready.")
+        ).WithName("getHealth").Produces(200).ProducesProblem(503);
 
         // Issues the antiforgery cookie and the request token; call again after login/logout/register
         api.MapGet("/auth/csrf", (HttpContext ctx, IAntiforgery antiforgery) =>

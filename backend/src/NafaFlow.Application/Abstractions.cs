@@ -105,3 +105,9 @@ public interface IDashboardService
 {
     Task<DashboardDto> GetAsync(DateTimeOffset? fromUtc, DateTimeOffset? toUtc, CancellationToken ct);
 }
+
+// Readiness probe for GET /health; implementations must never throw or expose failure details
+public interface IDatabaseProbe
+{
+    Task<bool> IsReadyAsync(CancellationToken ct);
+}
