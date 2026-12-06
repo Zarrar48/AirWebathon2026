@@ -1,0 +1,818 @@
+openapi: 3.0.3
+info:
+  title: NafaFlow API
+  version: 1.0.0
+  description: |
+    NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.0 (backend-owned).
+    All paths are under `/api/v1`. JSON is camelCase; date-times are ISO-8601 UTC with `Z`; money is PKR `decimal(18,2)`.
+    Session: HttpOnly cookie `nafaflow.auth` (SameSite=Lax, 8h, non-persistent).
+    CSRF: call `GET /auth/csrf` (sets cookie `nafaflow.csrf`, returns `{csrfToken}`) and send `X-CSRF-TOKEN` on every
+    POST/PUT, including login, register, logout and the public accept/decline. Fetch a new token after login/register/logout.
+    Errors are `application/problem+json`. Tenant is always taken from the session, never from the request.
+    `recoveredBookingValue` is an estimate of booked value, not money received.
+servers:
+  - url: http://localhost:5080/api/v1
+    description: Local API (Vite proxies /api to this origin)
+  - url: /api/v1
+    description: Same-origin production
+tags:
+  - name: System
+  - name: Auth
+  - name: Business
+  - name: Catalog
+  - name: Customers
+  - name: Appointments
+  - name: Waitlist
+  - name: Recovery
+  - name: Public
+  - name: Dashboard
+security: []
+paths:
+  /health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Liveness and database readiness
+      responses:
+        '200': { description: Healthy, content: { application/json: { schema: { $ref: '#/components/schemas/Health' } } } }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /auth/csrf:
+    get:
+      tags: [Auth]
+      operationId: getCsrfToken
+      summary: Issue the antiforgery cookie and request token
+      responses:
+        '200': { description: Token issued, content: { application/json: { schema: { $ref: '#/components/schemas/Csrf' } } } }
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Create a business and its owner atomically, then sign in
+      security: [{ csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RegisterIn' } } } }
+      responses:
+        '201': { description: Registered; session cookie set, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } }, headers: { Location: { schema: { type: string } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Sign in
+      security: [{ csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/LoginIn' } } } }
+      responses:
+        '200': { description: Signed in; session cookie set, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getSession
+      summary: Current session
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Session, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Sign out
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody: { required: false, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '204': { description: Signed out }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /business:
+    get:
+      tags: [Business]
+      operationId: getBusiness
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Business, content: { application/json: { schema: { $ref: '#/components/schemas/Business' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [Business]
+      operationId: updateBusiness
+      summary: Rename the business (owner only)
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BusinessIn' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Business' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /services:
+    get:
+      tags: [Catalog]
+      operationId: listServices
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/Q' }
+        - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        '200': { description: Services by name, content: { application/json: { schema: { $ref: '#/components/schemas/ServicePage' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Catalog]
+      operationId: createService
+      summary: Create a service (owner only)
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceIn' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Service' } } }, headers: { Location: { schema: { type: string } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /services/{id}:
+    put:
+      tags: [Catalog]
+      operationId: updateService
+      summary: Replace a service (owner only). Archiving (isActive=false) is rejected with 409 while future confirmed appointments exist.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceIn' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Service' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /staff:
+    get:
+      tags: [Catalog]
+      operationId: listStaff
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/Q' }
+        - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        '200': { description: Staff by name, content: { application/json: { schema: { $ref: '#/components/schemas/StaffPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Catalog]
+      operationId: createStaff
+      summary: Create a staff member (owner only)
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffIn' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Staff' } } }, headers: { Location: { schema: { type: string } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /staff/{id}:
+    put:
+      tags: [Catalog]
+      operationId: updateStaff
+      summary: Replace a staff member (owner only). Archiving is rejected with 409 while future confirmed appointments exist.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffIn' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Staff' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /customers:
+    get:
+      tags: [Customers]
+      operationId: listCustomers
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/Q' }
+      responses:
+        '200': { description: Customers by name, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerPage' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Customers]
+      operationId: createCustomer
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerIn' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Customer' } } }, headers: { Location: { schema: { type: string } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /customers/{id}:
+    put:
+      tags: [Customers]
+      operationId: updateCustomer
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerIn' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Customer' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /appointments:
+    get:
+      tags: [Appointments]
+      operationId: listAppointments
+      summary: Appointments with start in [fromUtc, toUtc), ordered by start then id
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: fromUtc, in: query, schema: { type: string, format: date-time } }
+        - { name: toUtc, in: query, schema: { type: string, format: date-time }, description: Exclusive; window capped at 90 days }
+        - { name: staffId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/AppointmentStatus' } }
+        - { $ref: '#/components/parameters/Q' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Appointments, content: { application/json: { schema: { $ref: '#/components/schemas/AppointmentPage' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Appointments]
+      operationId: createAppointment
+      summary: Book an appointment. Duration and price come from the service; working hours 09:00-21:00 PKT; no staff or customer overlap.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AppointmentIn' } } } }
+      responses:
+        '201': { description: Booked, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } }, headers: { Location: { schema: { type: string } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /appointments/{id}:
+    get:
+      tags: [Appointments]
+      operationId: getAppointment
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Appointment, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /appointments/{id}/cancel:
+    post:
+      tags: [Appointments]
+      operationId: cancelAppointment
+      summary: Cancel a confirmed appointment and open (or return the existing) recovery case. Idempotent.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CancelIn' } } } }
+      responses:
+        '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/CancelResult' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /appointments/{id}/complete:
+    post:
+      tags: [Appointments]
+      operationId: completeAppointment
+      summary: Mark a started, confirmed appointment as completed
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: false, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Completed, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /appointments/{id}/no-show:
+    post:
+      tags: [Appointments]
+      operationId: markAppointmentNoShow
+      summary: Mark a started, confirmed appointment as no-show. A no-show replacement closes its case (lost, no new case).
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: false, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Marked no-show, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /waitlist:
+    get:
+      tags: [Waitlist]
+      operationId: listWaitlist
+      summary: Waitlist ordered by createdAtUtc then id
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/WaitlistStatus' } }
+        - { name: serviceId, in: query, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Q' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Entries, content: { application/json: { schema: { $ref: '#/components/schemas/WaitlistPage' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Waitlist]
+      operationId: createWaitlistEntry
+      summary: Add a waitlist entry. consentToContact has no default; entries without consent are never matched.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/WaitlistIn' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/WaitlistEntry' } } }, headers: { Location: { schema: { type: string } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /waitlist/{id}:
+    put:
+      tags: [Waitlist]
+      operationId: updateWaitlistEntry
+      summary: Replace a waiting entry (409 when booked/withdrawn or a pending offer exists)
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/WaitlistIn' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/WaitlistEntry' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /waitlist/{id}/withdraw:
+    post:
+      tags: [Waitlist]
+      operationId: withdrawWaitlistEntry
+      summary: Withdraw an entry; revokes its pending offer and reopens the case. Idempotent.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: false, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Withdrawn, content: { application/json: { schema: { $ref: '#/components/schemas/WaitlistEntry' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /recovery:
+    get:
+      tags: [Recovery]
+      operationId: listRecoveryCases
+      summary: Recovery cases by original slot start (asc), then id
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/CaseStatus' } }
+        - { name: fromUtc, in: query, schema: { type: string, format: date-time } }
+        - { name: toUtc, in: query, schema: { type: string, format: date-time } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Cases, content: { application/json: { schema: { $ref: '#/components/schemas/CasePage' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /recovery/{id}:
+    get:
+      tags: [Recovery]
+      operationId: getRecoveryCase
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Case, content: { application/json: { schema: { $ref: '#/components/schemas/Case' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /recovery/{id}/candidates:
+    get:
+      tags: [Recovery]
+      operationId: listRecoveryCandidates
+      summary: Ranked eligible candidates (empty unless the case is open/offered and the slot is still free)
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Candidates ordered by score desc, createdAtUtc asc, id asc, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Candidate' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /recovery/{id}/offers:
+    get:
+      tags: [Recovery]
+      operationId: listRecoveryOffers
+      summary: Offer history for a case (oldest first)
+      security: [{ cookieAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Offers, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/OfferSummary' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Recovery]
+      operationId: createRecoveryOffer
+      summary: Issue an offer to the chosen (or top-ranked) candidate. The offerUrl is returned once; only its SHA-256 hash is stored. No message is sent.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: false, content: { application/json: { schema: { $ref: '#/components/schemas/OfferIn' } } } }
+      responses:
+        '201': { description: Offer created / link ready, content: { application/json: { schema: { $ref: '#/components/schemas/OfferCreated' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /recovery/{id}/close:
+    post:
+      tags: [Recovery]
+      operationId: closeRecoveryCase
+      summary: Manually close an open/offered case (reason required); revokes a pending offer
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CloseIn' } } } }
+      responses:
+        '200': { description: Closed, content: { application/json: { schema: { $ref: '#/components/schemas/Case' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /public/offers/{token}:
+    get:
+      tags: [Public]
+      operationId: getPublicOffer
+      summary: View an offer by token (pending, accepted or declined). Responses are never cached.
+      parameters: [{ $ref: '#/components/parameters/Token' }]
+      responses:
+        '200': { description: Offer, content: { application/json: { schema: { $ref: '#/components/schemas/PublicOffer' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /public/offers/{token}/accept:
+    post:
+      tags: [Public]
+      operationId: acceptPublicOffer
+      summary: Accept an offer. Creates exactly one replacement appointment; repeating returns the same confirmation (200).
+      security: [{ csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Token' }]
+      requestBody: { required: false, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/PublicDecision' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /public/offers/{token}/decline:
+    post:
+      tags: [Public]
+      operationId: declinePublicOffer
+      summary: Decline an offer (idempotent). Declining an accepted offer is 409.
+      security: [{ csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Token' }]
+      requestBody: { required: false, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Declined, content: { application/json: { schema: { $ref: '#/components/schemas/PublicDecision' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /dashboard:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboard
+      summary: Metrics for appointments whose original start is in [fromUtc, toUtc) (max 90 days)
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: fromUtc, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: toUtc, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Metrics (zeros for an empty range), content: { application/json: { schema: { $ref: '#/components/schemas/Dashboard' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+components:
+  securitySchemes:
+    cookieAuth: { type: apiKey, in: cookie, name: nafaflow.auth, description: HttpOnly session cookie set by login/register }
+    csrfHeader: { type: apiKey, in: header, name: X-CSRF-TOKEN, description: Token from GET /auth/csrf; required on every unsafe method }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Token: { name: token, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }, description: Opaque base64url offer token }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Q: { name: q, in: query, schema: { type: string }, description: Case-insensitive contains }
+  responses:
+    ValidationError: { description: Validation or antiforgery failure, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    Unauthorized: { description: Not authenticated, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    Forbidden: { description: Role not permitted, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    NotFound: { description: Not found (also for resources outside the tenant), content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    Conflict: { description: State or scheduling conflict, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    Gone: { description: Offer expired, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    RateLimited: { description: Too many requests, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    ServiceUnavailable: { description: Database not ready, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, detail, instance, traceId]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        traceId: { type: string }
+        errors: { type: object, additionalProperties: { type: array, items: { type: string } } }
+    Health:
+      type: object
+      required: [status]
+      properties: { status: { type: string, enum: [healthy] } }
+    Csrf:
+      type: object
+      required: [csrfToken]
+      properties: { csrfToken: { type: string } }
+    Currency: { type: string, enum: [PKR] }
+    Role: { type: string, enum: [owner, staff] }
+    AppointmentStatus: { type: string, enum: [confirmed, cancelled, completed, noShow] }
+    WaitlistStatus: { type: string, enum: [waiting, booked, withdrawn] }
+    Priority: { type: string, enum: [normal, high] }
+    CaseStatus: { type: string, enum: [open, offered, recovered, expired, closed] }
+    OfferStatus: { type: string, enum: [pending, accepted, declined, expired, revoked] }
+    Business:
+      type: object
+      required: [id, name, timeZone, currency]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        timeZone: { type: string, example: Asia/Karachi }
+        currency: { $ref: '#/components/schemas/Currency' }
+    BusinessIn:
+      type: object
+      required: [name]
+      properties: { name: { type: string, minLength: 2, maxLength: 100 } }
+    SessionUser:
+      type: object
+      required: [id, name, email, role]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+    Session:
+      type: object
+      required: [user, business]
+      properties:
+        user: { $ref: '#/components/schemas/SessionUser' }
+        business: { $ref: '#/components/schemas/Business' }
+    RegisterIn:
+      type: object
+      required: [businessName, name, email, password]
+      properties:
+        businessName: { type: string, minLength: 2, maxLength: 100 }
+        name: { type: string, minLength: 2, maxLength: 100 }
+        email: { type: string, maxLength: 254 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+    LoginIn:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string }
+        password: { type: string }
+    ServiceIn:
+      type: object
+      required: [name, durationMinutes, price, isActive]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        durationMinutes: { type: integer, minimum: 15, maximum: 240 }
+        price: { type: number, minimum: 0.01, maximum: 1000000, example: 3000 }
+        isActive: { type: boolean }
+    Service:
+      allOf:
+        - type: object
+          required: [id]
+          properties: { id: { type: string, format: uuid } }
+        - $ref: '#/components/schemas/ServiceIn'
+    StaffIn:
+      type: object
+      required: [name, isActive]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        isActive: { type: boolean }
+    Staff:
+      allOf:
+        - type: object
+          required: [id]
+          properties: { id: { type: string, format: uuid } }
+        - $ref: '#/components/schemas/StaffIn'
+    CustomerIn:
+      type: object
+      required: [name]
+      description: At least one of email or phone is required. Phone is normalized to +923xxxxxxxxx or E.164 (max 16).
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        email: { type: string, maxLength: 254 }
+        phone: { type: string, maxLength: 16 }
+    Customer:
+      type: object
+      required: [id, name, email, phone]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+    AppointmentIn:
+      type: object
+      required: [customerId, staffId, serviceId, startAtUtc]
+      properties:
+        customerId: { type: string, format: uuid }
+        staffId: { type: string, format: uuid }
+        serviceId: { type: string, format: uuid }
+        startAtUtc: { type: string, format: date-time }
+        notes: { type: string, maxLength: 500 }
+    Appointment:
+      type: object
+      required: [id, customerId, staffId, serviceId, customerName, staffName, serviceName, startAtUtc, endAtUtc, price, status, notes, cancelReason, cancelledAtUtc, recoveryCaseId]
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        staffId: { type: string, format: uuid }
+        serviceId: { type: string, format: uuid }
+        customerName: { type: string }
+        staffName: { type: string }
+        serviceName: { type: string }
+        startAtUtc: { type: string, format: date-time }
+        endAtUtc: { type: string, format: date-time }
+        price: { type: number, description: Server-side price snapshot (PKR) }
+        status: { $ref: '#/components/schemas/AppointmentStatus' }
+        notes: { type: string, nullable: true }
+        cancelReason: { type: string, nullable: true }
+        cancelledAtUtc: { type: string, format: date-time, nullable: true }
+        recoveryCaseId: { type: string, format: uuid, nullable: true, description: Set on replacement appointments }
+    CancelIn:
+      type: object
+      required: [reason]
+      properties: { reason: { type: string, minLength: 1, maxLength: 500 } }
+    CancelResult:
+      type: object
+      required: [appointment, recoveryCase]
+      properties:
+        appointment: { $ref: '#/components/schemas/Appointment' }
+        recoveryCase: { $ref: '#/components/schemas/Case' }
+    WaitlistIn:
+      type: object
+      required: [customerId, serviceId, availableFromUtc, availableToUtc, consentToContact, priority]
+      properties:
+        customerId: { type: string, format: uuid }
+        serviceId: { type: string, format: uuid }
+        preferredStaffId: { type: string, format: uuid, nullable: true }
+        availableFromUtc: { type: string, format: date-time }
+        availableToUtc: { type: string, format: date-time }
+        consentToContact: { type: boolean }
+        priority: { $ref: '#/components/schemas/Priority' }
+    WaitlistEntry:
+      type: object
+      required: [id, customerId, serviceId, customerName, serviceName, preferredStaffId, preferredStaffName, availableFromUtc, availableToUtc, createdAtUtc, consentToContact, priority, status]
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        serviceId: { type: string, format: uuid }
+        customerName: { type: string }
+        serviceName: { type: string }
+        preferredStaffId: { type: string, format: uuid, nullable: true }
+        preferredStaffName: { type: string, nullable: true }
+        availableFromUtc: { type: string, format: date-time }
+        availableToUtc: { type: string, format: date-time }
+        createdAtUtc: { type: string, format: date-time }
+        consentToContact: { type: boolean }
+        priority: { $ref: '#/components/schemas/Priority' }
+        status: { $ref: '#/components/schemas/WaitlistStatus' }
+    Case:
+      type: object
+      required: [id, originalAppointmentId, replacementAppointmentId, customerName, serviceName, staffName, startAtUtc, endAtUtc, price, status, activeOfferId, activeOfferExpiresAtUtc, closeReason]
+      properties:
+        id: { type: string, format: uuid }
+        originalAppointmentId: { type: string, format: uuid }
+        replacementAppointmentId: { type: string, format: uuid, nullable: true }
+        customerName: { type: string, description: Customer of the cancelled original appointment }
+        serviceName: { type: string }
+        staffName: { type: string }
+        startAtUtc: { type: string, format: date-time }
+        endAtUtc: { type: string, format: date-time }
+        price: { type: number, description: Original appointment price (PKR) }
+        status: { $ref: '#/components/schemas/CaseStatus' }
+        activeOfferId: { type: string, format: uuid, nullable: true }
+        activeOfferExpiresAtUtc: { type: string, format: date-time, nullable: true }
+        closeReason: { type: string, nullable: true }
+    Candidate:
+      type: object
+      required: [waitlistEntryId, customerId, customerName, score, reasons, createdAtUtc]
+      properties:
+        waitlistEntryId: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        score: { type: integer, description: 50 service + 20 full-time fit + 10 preferred staff + 10 high priority + min(10 floor(wait hours / 24)) }
+        reasons: { type: array, items: { type: string }, example: ['Service match +50', 'Available for entire slot +20', 'High priority +10'] }
+        createdAtUtc: { type: string, format: date-time }
+    OfferIn:
+      type: object
+      properties: { waitlistEntryId: { type: string, format: uuid, nullable: true } }
+    OfferSummary:
+      type: object
+      required: [id, waitlistEntryId, customerName, score, status, expiresAtUtc, respondedAtUtc]
+      properties:
+        id: { type: string, format: uuid }
+        waitlistEntryId: { type: string, format: uuid }
+        customerName: { type: string }
+        score: { type: integer }
+        status: { $ref: '#/components/schemas/OfferStatus' }
+        expiresAtUtc: { type: string, format: date-time }
+        respondedAtUtc: { type: string, format: date-time, nullable: true }
+    OfferCreated:
+      type: object
+      required: [offer, offerUrl, case]
+      properties:
+        offer: { $ref: '#/components/schemas/OfferSummary' }
+        offerUrl: { type: string, description: '`${PublicBaseUrl}/offer/{token}`; returned once and not recoverable' }
+        case: { $ref: '#/components/schemas/Case' }
+    CloseIn:
+      type: object
+      required: [reason]
+      properties: { reason: { type: string, minLength: 1, maxLength: 500 } }
+    PublicOffer:
+      type: object
+      required: [businessName, serviceName, staffName, startAtUtc, endAtUtc, expiresAtUtc, price, currency, status]
+      properties:
+        businessName: { type: string }
+        serviceName: { type: string }
+        staffName: { type: string }
+        startAtUtc: { type: string, format: date-time }
+        endAtUtc: { type: string, format: date-time }
+        expiresAtUtc: { type: string, format: date-time }
+        price: { type: number }
+        currency: { $ref: '#/components/schemas/Currency' }
+        status: { type: string, enum: [pending, accepted, declined] }
+    PublicDecision:
+      type: object
+      required: [status, appointmentId, businessName, serviceName, startAtUtc]
+      properties:
+        status: { type: string, enum: [accepted, declined] }
+        appointmentId: { type: string, format: uuid, nullable: true }
+        businessName: { type: string }
+        serviceName: { type: string }
+        startAtUtc: { type: string, format: date-time }
+    Dashboard:
+      type: object
+      required: [fromUtc, toUtc, currency, confirmedBookingValue, completedBookingValue, atRiskValue, recoveredBookingValue, realizedRecoveredValue, lostValue, cancelledValue, recoveryRate, confirmedCount, cancelledCount, openCaseCount, recoveredCaseCount, eligibleCaseCount]
+      properties:
+        fromUtc: { type: string, format: date-time }
+        toUtc: { type: string, format: date-time }
+        currency: { $ref: '#/components/schemas/Currency' }
+        confirmedBookingValue: { type: number }
+        completedBookingValue: { type: number }
+        atRiskValue: { type: number, description: Original price of open/offered future cases }
+        recoveredBookingValue: { type: number, description: Estimated booked value of recovered cases whose replacement is confirmed/completed (not money received) }
+        realizedRecoveredValue: { type: number, description: Recovered value whose replacement is completed }
+        lostValue: { type: number, description: Expired/closed cases excluding manualFill and replacementCancelled }
+        cancelledValue: { type: number, description: Gross price of every cancelled appointment in range }
+        recoveryRate: { type: number, description: recovered cases / eligible cases x 100 (0 when no denominator) }
+        confirmedCount: { type: integer }
+        cancelledCount: { type: integer }
+        openCaseCount: { type: integer }
+        recoveredCaseCount: { type: integer }
+        eligibleCaseCount: { type: integer }
+    ServicePage:
+      type: object
+      required: [items, totalCount, page, pageSize]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Service' } }
+        totalCount: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    StaffPage:
+      type: object
+      required: [items, totalCount, page, pageSize]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Staff' } }
+        totalCount: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    CustomerPage:
+      type: object
+      required: [items, totalCount, page, pageSize]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Customer' } }
+        totalCount: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    AppointmentPage:
+      type: object
+      required: [items, totalCount, page, pageSize]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Appointment' } }
+        totalCount: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    WaitlistPage:
+      type: object
+      required: [items, totalCount, page, pageSize]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/WaitlistEntry' } }
+        totalCount: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    CasePage:
+      type: object
+      required: [items, totalCount, page, pageSize]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Case' } }
+        totalCount: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
