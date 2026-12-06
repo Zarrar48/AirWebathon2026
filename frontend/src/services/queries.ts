@@ -26,13 +26,13 @@ export function useInvalidateOperations() {
 // ---- catalog lookups (first 100, used by selects) ----
 export const useServiceLookup = () => useQuery({ queryKey: [...keys.services, 'lookup'], queryFn: () => servicesApi.list({ pageSize: 100 }) })
 export const useStaffLookup = () => useQuery({ queryKey: [...keys.staff, 'lookup'], queryFn: () => staffApi.list({ pageSize: 100 }) })
-export const useCustomerLookup = () => useQuery({ queryKey: [...keys.customers, 'lookup'], queryFn: () => customersApi.list({ pageSize: 100 }) })
+export const useCustomerLookup = () => useQuery({ queryKey: [...keys.customers, 'lookup'], queryFn: () => customersApi.list({ pageSize: 100, active: true }) })
 
 // ---- catalog lists ----
 type ListP = { page: number; q: string }
 export const useServices = (p: ListP) => useQuery({ queryKey: [...keys.services, p], queryFn: () => servicesApi.list({ ...p, pageSize: 20 }), placeholderData: keepPreviousData })
 export const useStaff = (p: ListP) => useQuery({ queryKey: [...keys.staff, p], queryFn: () => staffApi.list({ ...p, pageSize: 20 }), placeholderData: keepPreviousData })
-export const useCustomers = (p: ListP) => useQuery({ queryKey: [...keys.customers, p], queryFn: () => customersApi.list({ ...p, pageSize: 20 }), placeholderData: keepPreviousData })
+export const useCustomers = (p: ListP & { active?: boolean }) => useQuery({ queryKey: [...keys.customers, p], queryFn: () => customersApi.list({ ...p, pageSize: 20 }), placeholderData: keepPreviousData })
 
 export function useSaveService() {
   const qc = useQueryClient()

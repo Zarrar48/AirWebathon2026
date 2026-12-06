@@ -39,7 +39,7 @@ function seed() {
   const ayesha = { id: uuid(), name: 'Ayesha', isActive: true }
   const sana = { id: uuid(), name: 'Sana', isActive: true }
   staff.push(ayesha, sana)
-  const mk = (name: string, phone: string) => { const c = { id: uuid(), name, email: null, phone }; customers.push(c); return c }
+  const mk = (name: string, phone: string) => { const c: Customer = { id: uuid(), name, email: null, phone, isActive: true }; customers.push(c); return c }
   const a = mk('Maryam Khan', '+923001110001')
   const b = mk('Hira Siddiqui', '+923001110002')
   const c = mk('Noor Fatima', '+923001110003')
@@ -131,7 +131,7 @@ function eligible(c: CaseRow): Array<{ w: WaitRow; score: number; reasons: strin
   return waits
     .filter((w) => w.status === 'waiting' && w.consent && w.serviceId === a.serviceId && w.from <= s && w.to >= e
       && (!w.preferredStaffId || w.preferredStaffId === a.staffId) && w.customerId !== a.customerId && !prior.has(w.id)
-      && svc(a.serviceId)?.isActive && stf(a.staffId)?.isActive
+      && svc(a.serviceId)?.isActive && stf(a.staffId)?.isActive && cus(w.customerId)?.isActive
       && !appts.some((r) => r.customerId === w.customerId && overlaps(r, s, e)) && !appts.some((r) => r.staffId === a.staffId && r.id !== a.id && overlaps(r, s, e)))
     .map((w) => ({ w, ...scoreEntry(w, a) }))
     .sort((x, y) => y.score - x.score || x.w.created - y.w.created || x.w.id.localeCompare(y.w.id))
@@ -282,20 +282,23 @@ export const handlers = [
   http.get(`${BASE}/customers`, ({ request }) => {
     const denied = guard(); if (denied) return denied
     const url = new URL(request.url)
-    return HttpResponse.json(paginate(customers.filter((c) => !q(url) || `${c.name} ${c.email ?? ''} ${c.phone ?? ''}`.toLowerCase().includes(q(url))).sort(byName), url))
+    const active = url.searchParams.get('active')
+    return HttpResponse.json(paginate(customers.filter((c) => (active === null || c.isActive === (active === 'true')) && (!q(url) || `${c.name} ${c.email ?? ''} ${c.phone ?? ''}`.toLowerCase().includes(q(url)))).sort(byName), url))
   }),
   http.post(`${BASE}/customers`, async ({ request }) => {
     const denied = guard(); if (denied) return denied
-    const b = (await request.json()) as { name: string; email?: string; phone?: string }
+    const b = (await request.json()) as { name: string; email?: string; phone?: string; isActive?: boolean }
     if (!b.email && !b.phone) return problem(400, 'Validation failed', undefined, { phone: ['Add a phone number or an email.'] })
-    const c = { id: uuid(), name: b.name, email: b.email || null, phone: b.phone || null }; customers.push(c)
+    const c: Customer = { id: uuid(), name: b.name, email: b.email || null, phone: b.phone || null, isActive: b.isActive ?? true }; customers.push(c)
     return HttpResponse.json(c, { status: 201 })
   }),
   http.put(`${BASE}/customers/:id`, async ({ request, params }) => {
     const denied = guard(); if (denied) return denied
     const c = cus(String(params.id)); if (!c) return problem(404, 'Not found')
-    const b = (await request.json()) as { name: string; email?: string; phone?: string }
-    Object.assign(c, { name: b.name, email: b.email || null, phone: b.phone || null })
+    const b = (await request.json()) as { name: string; email?: string; phone?: string; isActive?: boolean }
+    const isActive = b.isActive ?? c.isActive
+    if (c.isActive && !isActive && appts.some((r) => r.customerId === c.id && r.status === 'confirmed' && startOf(r) > nowMs())) return problem(409, 'Conflict', 'This customer has upcoming appointments. Cancel them before deactivating the customer.')
+    Object.assign(c, { name: b.name, email: b.email || null, phone: b.phone || null, isActive })
     return HttpResponse.json(c)
   }),
 
@@ -321,6 +324,7 @@ export const handlers = [
     const b = (await request.json()) as { customerId: string; staffId: string; serviceId: string; startAtUtc: string; notes?: string }
     const s = svc(b.serviceId), st = stf(b.staffId), cu = cus(b.customerId)
     if (!s || !st || !cu) return problem(404, 'Not found', 'Customer, staff or service was not found.')
+    if (!cu.isActive) return problem(400, 'Validation failed', undefined, { customerId: ['This customer is inactive.'] })
     const start = new Date(b.startAtUtc).getTime(), end = start + s.durationMinutes * MIN
     if (!s.isActive || !st.isActive) return problem(409, 'Conflict', 'The service or team member is inactive.')
     if (start <= nowMs()) return problem(400, 'Validation failed', undefined, { startAtUtc: ['Choose a future time.'] })
@@ -385,6 +389,7 @@ export const handlers = [
     const denied = guard(); if (denied) return denied
     const b = (await request.json()) as { customerId: string; serviceId: string; preferredStaffId?: string; availableFromUtc: string; availableToUtc: string; consentToContact: boolean; priority: Priority }
     if (new Date(b.availableToUtc) <= new Date(b.availableFromUtc)) return problem(400, 'Validation failed', undefined, { availableToUtc: ['End must be after start.'] })
+    if (cus(b.customerId)?.isActive === false) return problem(400, 'Validation failed', undefined, { customerId: ['This customer is inactive.'] })
     const w: WaitRow = { id: uuid(), customerId: b.customerId, serviceId: b.serviceId, preferredStaffId: b.preferredStaffId ?? null, from: new Date(b.availableFromUtc).getTime(), to: new Date(b.availableToUtc).getTime(), created: nowMs(), consent: b.consentToContact, priority: b.priority, status: 'waiting' }
     waits.push(w)
     return HttpResponse.json(toWait(w), { status: 201 })

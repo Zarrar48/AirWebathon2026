@@ -1,10 +1,10 @@
 import { Icon } from '@/components/ui/Icon'
 import { cn } from '@/utils/cn'
 
-export function ActiveBadge({ active }: { active: boolean }) {
+export function ActiveBadge({ active, inactiveLabel = 'Archived' }: { active: boolean; inactiveLabel?: string }) {
   return (
     <span className={cn('inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-semibold', active ? 'bg-success-soft text-success' : 'bg-blush text-ink')}>
-      <Icon name={active ? 'check' : 'info'} size={12} strokeWidth={2.5} />{active ? 'Active' : 'Archived'}
+      <Icon name={active ? 'check' : 'info'} size={12} strokeWidth={2.5} />{active ? 'Active' : inactiveLabel}
     </span>
   )
 }

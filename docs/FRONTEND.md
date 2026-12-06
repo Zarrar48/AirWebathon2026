@@ -203,3 +203,16 @@ Branch `feature/frontend-redesign`, local only (not pushed). Routes, API calls a
 - **Working hours.** Settings has a "Working hours" card: the owner picks opening and closing time (quarter hours, at least one hour, closing may be midnight); staff see it read-only. The booking form validates against the business's own window, the time picker follows it, and the calendar grid follows it and widens to include any appointment booked under older hours. API: `PUT /business/working-hours`, `Business.workStart` / `workEnd`.
 - **Paid / not paid.** The appointment drawer shows "Marked paid" / "Not paid" with a toggle (`POST /appointments/{id}/payment`). It records what staff say; the wording never says payment was received or verified. The customer portal shows a read-only "Marked paid by the salon" note. Mock handlers mirror both features.
 - **Welcome screen.** `SplashGate` (`src/components/brand/SplashScreen.tsx`) shows an animated mark (rings, wordmark, progress bar) on every new app instance (hard refresh, new tab, reopened app) and again after 10 minutes away or idle. It covers the app while it mounts underneath, respects reduced motion, and is skipped on `/offer/:token` so time-limited offers are reachable immediately.
+
+## 15. Customer status (active / inactive) (6 December 2026)
+
+Contract 1.6.0. The Customers page has a **Status** column (Active / Inactive badge), a **Status** filter (All, Active, Inactive, sent as `?active=`), an
+**Active** checkbox in the edit dialog, and a quick **Deactivate / Reactivate** action. A refused deactivation (409, the customer still has upcoming
+appointments) shows the server's message as an error toast; nothing changes. **Portal invite** is disabled for an inactive customer (the server also answers 409).
+The booking and waitlist customer pickers load only active customers (`useCustomerLookup` sends `active=true`); editing an existing waitlist entry whose customer
+became inactive keeps that customer in the picker, marked "(inactive)". The MSW mocks follow the same rules (filter, 409 on upcoming appointments, 400 when booking or
+waitlisting an inactive customer, left out of recovery candidates).
+
+Checked in the in-app browser against a local API on a test database: the badge, the refusal toast with the server's message, deactivating a customer with no
+upcoming appointments, the disabled invite button. Not checked in a browser: the Status filter, the booking and waitlist pickers, the mock-API mode.
+

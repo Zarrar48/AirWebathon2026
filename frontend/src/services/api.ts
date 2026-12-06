@@ -34,7 +34,7 @@ export const staffApi = {
   update: (id: string, b: StaffIn) => http.put<Staff>(`/staff/${id}`, b),
 }
 export const customersApi = {
-  list: (p: ListParams) => http.get<Page<Customer>>('/customers', p),
+  list: (p: ListParams & { active?: boolean }) => http.get<Page<Customer>>('/customers', p),
   create: (b: CustomerIn) => http.post<Customer>('/customers', b),
   update: (id: string, b: CustomerIn) => http.put<Customer>(`/customers/${id}`, b),
 }

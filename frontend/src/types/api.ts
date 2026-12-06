@@ -18,8 +18,8 @@ export interface ServiceIn { name: string; durationMinutes: number; price: numbe
 export interface Service extends ServiceIn { id: string }
 export interface StaffIn { name: string; isActive: boolean }
 export interface Staff extends StaffIn { id: string }
-export interface CustomerIn { name: string; email?: string; phone?: string }
-export interface Customer { id: string; name: string; email: string | null; phone: string | null }
+export interface CustomerIn { name: string; email?: string; phone?: string; isActive?: boolean }
+export interface Customer { id: string; name: string; email: string | null; phone: string | null; isActive: boolean }
 
 export interface AppointmentIn { customerId: string; staffId: string; serviceId: string; startAtUtc: string; notes?: string }
 export interface Appointment {

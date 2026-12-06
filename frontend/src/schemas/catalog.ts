@@ -13,6 +13,7 @@ export const customerSchema = z.object({
   name: z.string().trim().min(2, 'Name needs at least 2 characters').max(100, 'Keep it under 100 characters'),
   phone: z.string().trim().refine((v) => !v || /^\+[1-9]\d{7,14}$/.test(normalizePhone(v)), 'Enter a valid phone number, e.g. 0300 1234567'),
   email: z.string().trim().max(254).refine((v) => !v || z.email().safeParse(v).success, 'Enter a valid email address'),
+  isActive: z.boolean(),
 }).refine((v) => v.phone || v.email, { message: 'Add a phone number or an email', path: ['phone'] })
 export type CustomerForm = z.infer<typeof customerSchema>
 
