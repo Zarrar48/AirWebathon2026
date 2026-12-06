@@ -17,6 +17,10 @@ public partial class Business
 
     public DateTimeOffset UpdatedAtUtc { get; set; }
 
+    public short WorkStartMinute { get; set; }
+
+    public short WorkEndMinute { get; set; }
+
     public virtual ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
 
     public virtual BusinessLogo? BusinessLogo { get; set; }

@@ -14,6 +14,9 @@ public static class TenantEndpoints
         secured.MapPut("/business", async (BusinessIn? body, IBusinessService s, CancellationToken ct) =>
                 Results.Ok(await s.UpdateAsync(body ?? new BusinessIn(null), ct)))
             .RequireAuthorization("Owner").WithName("updateBusiness").Produces<BusinessDto>();
+        secured.MapPut("/business/working-hours", async (WorkingHoursIn? body, IBusinessService s, CancellationToken ct) =>
+                Results.Ok(await s.UpdateWorkingHoursAsync(body ?? new WorkingHoursIn(null, null), ct)))
+            .RequireAuthorization("Owner").WithName("updateBusinessWorkingHours").Produces<BusinessDto>();
 
         // Services
         secured.MapGet("/services", async (string? q, bool? active, int? page, int? pageSize, ICatalogService s, CancellationToken ct) =>

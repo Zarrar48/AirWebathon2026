@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: NafaFlow API
-  version: 1.4.0
+  version: 1.5.0
   description: |
     NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.3 (backend-owned).
     v1.3 adds the customer portal (tag `Portal`): a third role `customer` with its own cookie `nafaflow.portal`
@@ -110,6 +110,23 @@ paths:
       summary: Rename the business (owner only)
       security: [{ cookieAuth: [], csrfHeader: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BusinessIn' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Business' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /business/working-hours:
+    put:
+      tags: [Business]
+      operationId: updateBusinessWorkingHours
+      summary: Set the business's daily working hours (owner only)
+      description: >
+        One daily window in the business's own time (PKT), as "HH:mm" in quarter-hour steps, at least one hour long;
+        end may be "24:00". New appointments must fit inside it (400 on startAtUtc otherwise). Existing appointments are
+        never moved or cancelled by a change. Repeating the current window is a 200 no-op. Staff may read the window
+        (Business.workStart / workEnd) but get 403 on write.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/WorkingHoursIn' } } } }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Business' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
@@ -787,17 +804,25 @@ components:
     OfferStatus: { type: string, enum: [pending, accepted, declined, expired, revoked] }
     Business:
       type: object
-      required: [id, name, timeZone, currency]
+      required: [id, name, timeZone, currency, workStart, workEnd]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         timeZone: { type: string, example: Asia/Karachi }
         currency: { $ref: '#/components/schemas/Currency' }
+        workStart: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', example: '09:00', description: Daily opening time in the business's own time (PKT); default 09:00 }
+        workEnd: { type: string, pattern: '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$', example: '21:00', description: Daily closing time (24:00 = midnight); default 21:00 }
         logoVersion: { type: string, nullable: true, pattern: '^[0-9a-f]{16}$', description: Short content hash of the logo for cache busting; null when the business has no logo }
     BusinessIn:
       type: object
       required: [name]
       properties: { name: { type: string, minLength: 2, maxLength: 100 } }
+    WorkingHoursIn:
+      type: object
+      required: [start, end]
+      properties:
+        start: { type: string, pattern: '^([01][0-9]|2[0-3]):(00|15|30|45)$', example: '10:00' }
+        end: { type: string, pattern: '^(([01][0-9]|2[0-3]):(00|15|30|45)|24:00)$', example: '20:00' }
     SessionUser:
       type: object
       required: [id, name, email, role]

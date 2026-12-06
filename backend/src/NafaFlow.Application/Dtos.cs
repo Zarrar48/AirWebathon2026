@@ -6,7 +6,9 @@ namespace NafaFlow.Application;
 public sealed record PageResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 
 // LogoVersion: short content hash of the business logo for cache busting, null when there is no logo
-public sealed record BusinessDto(Guid Id, string Name, string TimeZone, string Currency, string? LogoVersion = null);
+// WorkStart/WorkEnd: the business's daily working window as "HH:mm" in its own (PKT) time; new bookings must fit inside it
+public sealed record BusinessDto(Guid Id, string Name, string TimeZone, string Currency, string? LogoVersion, string WorkStart, string WorkEnd);
+public sealed record WorkingHoursIn(string? Start, string? End);
 public sealed record SessionUserDto(Guid Id, string Name, string Email, string Role);
 public sealed record SessionDto(SessionUserDto User, BusinessDto Business);
 

@@ -47,6 +47,7 @@ public interface IBusinessService
 {
     Task<BusinessDto> GetAsync(CancellationToken ct);
     Task<BusinessDto> UpdateAsync(BusinessIn input, CancellationToken ct);
+    Task<BusinessDto> UpdateWorkingHoursAsync(WorkingHoursIn input, CancellationToken ct);
 }
 
 public interface ICatalogService

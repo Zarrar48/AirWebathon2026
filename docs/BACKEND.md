@@ -364,6 +364,16 @@ say happened**, not a payment: no processor, no card data, no amount other than 
 - `deployment/scripts/Verify-Payment.ps1` drives the HTTP behaviour (see below). Dashboard figures are unchanged: `recoveredBookingValue`
   is still an estimate of booked value, not revenue received.
 
+## Working hours (per business)
+
+Each business has one daily window (`Businesses.WorkStartMinute` / `WorkEndMinute`, PKT wall-clock minutes; default 09:00-21:00, so existing
+businesses were unchanged by `006_business_working_hours.sql`). The owner edits it with `PUT /business/working-hours {start, end}`; staff can read
+it (`Business.workStart` / `workEnd` on `GET /business` and the session) but not write. The only rule that reads it is the one that already
+existed: `POST /appointments` rejects an appointment that is not fully inside the window (an appointment may end exactly at closing, and at
+24:00 when the window closes at 24:00). Changing the window never touches existing appointments, offers or recovery cases, so a business that
+shortens its day keeps its earlier bookings. Replacement bookings made from a recovery offer reuse the cancelled slot and are not re-checked.
+**Not built:** per-weekday hours, days closed, breaks, per-staff hours, holidays. `deployment/scripts/Verify-WorkingHours.ps1` drives the behaviour.
+
 ## Configuration
 
 Environment variables use `__` as the section separator. Nothing here is a secret except the connection string (when it
@@ -396,6 +406,7 @@ dotnet run --project backend/src/NafaFlow.API --urls http://localhost:5080  # AP
 ./deployment/scripts/Verify-Logo.ps1 -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # business logo (demo owner + staff of one business)
 ./database/verification/Run-Verification.ps1 -Server '.\SQLEXPRESS'        # schema probes on a throwaway test database
 ./deployment/scripts/Verify-Payment.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # paid / not paid
+./deployment/scripts/Verify-WorkingHours.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # per-business working hours
 ./deployment/scripts/Verify-Portal.ps1 -Database <db>                      # customer portal (invites, isolation, cancel, roles); optional -RateLimitedUrl, -ApiLog
 cd deployment/scripts/realtime; npm ci; node Verify-Realtime.mjs --base http://localhost:5080   # SignalR live updates (see below)
 ```

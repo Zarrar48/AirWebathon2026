@@ -97,5 +97,5 @@ public sealed class AuthService(NafaFlowDbContext db, ICurrentUserAccessor curre
 
     internal static SessionDto ToSession(User user, Business business, string? logoVersion = null)
         => new(new SessionUserDto(user.Id, user.Name, user.Email, user.Role),
-               new BusinessDto(business.Id, business.Name, business.TimeZone, business.Currency, logoVersion));
+               business.ToDto(logoVersion));
 }

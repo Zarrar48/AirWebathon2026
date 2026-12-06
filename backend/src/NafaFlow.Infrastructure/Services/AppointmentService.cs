@@ -111,13 +111,15 @@ public sealed class AppointmentService(NafaFlowDbContext db, ICurrentUserAccesso
             var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == serviceId && s.BusinessId == bid, ct)
                 ?? throw new NotFoundException("Service not found.");
 
+            var hours = await db.Businesses.AsNoTracking().Where(b => b.Id == bid)
+                .Select(b => new { b.WorkStartMinute, b.WorkEndMinute }).FirstAsync(ct);
             var rules = new ErrorBag();
             if (!staff.IsActive) rules.Add("staffId", "This staff member is inactive.");
             if (!service.IsActive) rules.Add("serviceId", "This service is inactive.");
             var end = start.AddMinutes(service.DurationMinutes);
             if (start <= now) rules.Add("startAtUtc", "Appointments must start in the future.");
-            else if (!SchedulingRules.IsWithinWorkingHours(start, end))
-                rules.Add("startAtUtc", "Appointments must fall within working hours 09:00-21:00 PKT.");
+            else if (!SchedulingRules.IsWithinWorkingHours(start, end, hours.WorkStartMinute, hours.WorkEndMinute))
+                rules.Add("startAtUtc", $"Appointments must fall within this business's working hours {SchedulingRules.FormatClock(hours.WorkStartMinute)}-{SchedulingRules.FormatClock(hours.WorkEndMinute)} PKT.");
             rules.ThrowIfAny();
 
             // Overlap predicate: existing.Start < newEnd && existing.End > newStart (half-open intervals)

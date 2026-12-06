@@ -127,6 +127,8 @@ public partial class NafaFlowDbContext : DbContext
             entity.Property(e => e.UpdatedAtUtc)
                 .HasPrecision(0)
                 .HasDefaultValueSql("(todatetimeoffset(sysutcdatetime(),'+00:00'))", "DF_Businesses_UpdatedAtUtc");
+            entity.Property(e => e.WorkEndMinute).HasDefaultValue((short)1260, "DF_Businesses_WorkEndMinute");
+            entity.Property(e => e.WorkStartMinute).HasDefaultValue((short)540, "DF_Businesses_WorkStartMinute");
         });
 
         modelBuilder.Entity<BusinessLogo>(entity =>

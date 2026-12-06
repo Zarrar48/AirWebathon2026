@@ -13,7 +13,7 @@ public sealed class BusinessService(NafaFlowDbContext db, ICurrentUserAccessor c
         var principal = current.Require();
         var b = await db.Businesses.AsNoTracking().FirstOrDefaultAsync(x => x.Id == principal.BusinessId, ct)
             ?? throw new NotFoundException("Business not found.");
-        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency, await db.LogoVersionAsync(b.Id, ct));
+        return b.ToDto(await db.LogoVersionAsync(b.Id, ct));
     }
 
     public async Task<BusinessDto> UpdateAsync(BusinessIn input, CancellationToken ct)
@@ -30,10 +30,40 @@ public sealed class BusinessService(NafaFlowDbContext db, ICurrentUserAccessor c
         b.UpdatedAtUtc = Validate.ToUtcSeconds(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         await notifier.NotifyChangedAsync(principal.BusinessId, RealtimeTopics.CatalogCreated, CancellationToken.None);
-        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency, await db.LogoVersionAsync(b.Id, ct));
+        return b.ToDto(await db.LogoVersionAsync(b.Id, ct));
+    }
+
+    // Owner-only. New bookings must fit the window; existing appointments are never moved or cancelled by a change.
+    public async Task<BusinessDto> UpdateWorkingHoursAsync(WorkingHoursIn input, CancellationToken ct)
+    {
+        var principal = current.Require();
+        principal.RequireOwner();
+        var errors = new ErrorBag();
+        int open = 0, close = 0;
+        if (string.IsNullOrWhiteSpace(input.Start)) errors.Add("start", "Start is required (HH:mm).");
+        else if (!SchedulingRules.TryParseClock(input.Start, out open) || open >= 24 * 60) errors.Add("start", "Start must be a time like 09:00.");
+        else if (open % SchedulingRules.WindowStepMinutes != 0) errors.Add("start", "Start must be on a quarter hour (00, 15, 30 or 45).");
+        if (string.IsNullOrWhiteSpace(input.End)) errors.Add("end", "End is required (HH:mm).");
+        else if (!SchedulingRules.TryParseClock(input.End, out close)) errors.Add("end", "End must be a time like 21:00 (24:00 means midnight).");
+        else if (close % SchedulingRules.WindowStepMinutes != 0) errors.Add("end", "End must be on a quarter hour (00, 15, 30 or 45).");
+        if (!errors.Any && close - open < SchedulingRules.MinWindowMinutes) errors.Add("end", "Working hours must cover at least one hour, and the end must be after the start.");
+        errors.ThrowIfAny();
+
+        var b = await db.Businesses.FirstOrDefaultAsync(x => x.Id == principal.BusinessId, ct)
+            ?? throw new NotFoundException("Business not found.");
+        if (b.WorkStartMinute != open || b.WorkEndMinute != close)
+        {
+            b.WorkStartMinute = (short)open;
+            b.WorkEndMinute = (short)close;
+            b.UpdatedAtUtc = Validate.ToUtcSeconds(clock.GetUtcNow());
+            await db.SaveChangesAsync(ct);
+            await notifier.NotifyChangedAsync(principal.BusinessId, RealtimeTopics.CatalogCreated, CancellationToken.None);
+        }
+        return b.ToDto(await db.LogoVersionAsync(b.Id, ct));
     }
 }
 
+// (working hours are part of BusinessService above)
 // Services and staff. Archiving (IsActive=false) is blocked by future confirmed work and revokes affected offers.
 public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor current, BusinessTransaction transaction,
     RecoveryEngine engine, TimeProvider clock, IRealtimeNotifier notifier) : ICatalogService

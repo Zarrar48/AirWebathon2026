@@ -47,7 +47,7 @@ public sealed class BusinessLogoService(NafaFlowDbContext db, ICurrentUserAccess
 
         var b = await db.Businesses.AsNoTracking().FirstOrDefaultAsync(x => x.Id == bid, ct)
             ?? throw new NotFoundException("Business not found.");
-        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency, LogoVersion.Short(sha));
+        return b.ToDto(LogoVersion.Short(sha));
     }
 
     public async Task DeleteAsync(CancellationToken ct)
@@ -87,6 +87,9 @@ public sealed class BusinessLogoService(NafaFlowDbContext db, ICurrentUserAccess
 // Cache-busting version of a business's logo; reads only the 32-byte hash, never the image
 internal static class LogoQueries
 {
+    public static BusinessDto ToDto(this Business b, string? logoVersion) => new(b.Id, b.Name, b.TimeZone, b.Currency, logoVersion,
+        SchedulingRules.FormatClock(b.WorkStartMinute), SchedulingRules.FormatClock(b.WorkEndMinute));
+
     public static async Task<string?> LogoVersionAsync(this NafaFlowDbContext db, Guid businessId, CancellationToken ct)
     {
         var sha = await db.BusinessLogos.AsNoTracking().Where(l => l.BusinessId == businessId).Select(l => l.Sha256).FirstOrDefaultAsync(ct);
