@@ -114,6 +114,7 @@ public sealed class AppointmentService(NafaFlowDbContext db, ICurrentUserAccesso
             var hours = await db.Businesses.AsNoTracking().Where(b => b.Id == bid)
                 .Select(b => new { b.WorkStartMinute, b.WorkEndMinute }).FirstAsync(ct);
             var rules = new ErrorBag();
+            if (!customer.IsActive) rules.Add("customerId", "This customer is inactive.");
             if (!staff.IsActive) rules.Add("staffId", "This staff member is inactive.");
             if (!service.IsActive) rules.Add("serviceId", "This service is inactive.");
             var end = start.AddMinutes(service.DurationMinutes);

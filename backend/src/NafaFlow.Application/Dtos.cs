@@ -22,8 +22,8 @@ public sealed record ServiceDto(Guid Id, string Name, int DurationMinutes, decim
 public sealed record StaffIn(string? Name, bool? IsActive);
 public sealed record StaffDto(Guid Id, string Name, bool IsActive);
 
-public sealed record CustomerIn(string? Name, string? Email, string? Phone);
-public sealed record CustomerDto(Guid Id, string Name, string? Email, string? Phone);
+public sealed record CustomerIn(string? Name, string? Email, string? Phone, bool? IsActive = null);
+public sealed record CustomerDto(Guid Id, string Name, string? Email, string? Phone, bool IsActive);
 
 public sealed record AppointmentIn(Guid? CustomerId, Guid? StaffId, Guid? ServiceId, DateTimeOffset? StartAtUtc, string? Notes);
 public sealed record AppointmentDto(

@@ -11,7 +11,7 @@ INSERT @expected VALUES (N'SchemaVersions'),(N'Businesses'),(N'Users'),(N'StaffM
     (N'CustomerAccounts'),(N'CustomerAccountLinks'),(N'PortalInvites');
 IF EXISTS (SELECT 1 FROM @expected e WHERE OBJECT_ID(N'dbo.' + e.TableName) IS NULL)
     THROW 50001, 'A required table is missing.', 1;
-IF (SELECT COUNT(*) FROM dbo.SchemaVersions WHERE ScriptName IN (N'001_create.sql', N'002_constraints_indexes.sql', N'003_business_logo.sql', N'004_customer_portal.sql', N'005_appointment_payment.sql', N'006_business_working_hours.sql')) <> 6
+IF (SELECT COUNT(*) FROM dbo.SchemaVersions WHERE ScriptName IN (N'001_create.sql', N'002_constraints_indexes.sql', N'003_business_logo.sql', N'004_customer_portal.sql', N'005_appointment_payment.sql', N'006_business_working_hours.sql', N'007_customer_active.sql')) <> 7
     THROW 50002, 'Schema versions are not recorded.', 1;
 PRINT 'OK tables and schema versions';
 

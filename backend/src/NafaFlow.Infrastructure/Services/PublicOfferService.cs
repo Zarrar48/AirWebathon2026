@@ -84,6 +84,7 @@ public sealed class PublicOfferService(NafaFlowDbContext db, BusinessTransaction
                 || original.StartAtUtc <= now
                 || entry.Status != WaitlistStatus.Waiting || !entry.ConsentToContact
                 || !serviceActive || !staffActive
+                || !await db.Customers.AnyAsync(c => c.Id == entry.CustomerId && c.BusinessId == bid && c.IsActive, ct)
                 || await engine.StaffBusyAsync(bid, original.StaffId, original.StartAtUtc, original.EndAtUtc, ct)
                 || await engine.CustomerBusyAsync(bid, entry.CustomerId, original.StartAtUtc, original.EndAtUtc, ct);
             if (unavailable)

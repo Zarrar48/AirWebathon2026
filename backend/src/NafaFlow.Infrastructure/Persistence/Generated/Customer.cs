@@ -19,6 +19,8 @@ public partial class Customer
 
     public DateTimeOffset UpdatedAtUtc { get; set; }
 
+    public bool IsActive { get; set; }
+
     public virtual ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
 
     public virtual Business Business { get; set; } = null!;

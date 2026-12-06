@@ -208,9 +208,9 @@ public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor cu
     private static ServiceDto ToDto(Service s) => new(s.Id, s.Name, s.DurationMinutes, s.Price, s.IsActive);
 }
 
-public sealed class CustomerService(NafaFlowDbContext db, ICurrentUserAccessor current, TimeProvider clock, IRealtimeNotifier notifier) : ICustomerService
+public sealed class CustomerService(NafaFlowDbContext db, ICurrentUserAccessor current, TimeProvider clock, BusinessTransaction transaction, IRealtimeNotifier notifier) : ICustomerService
 {
-    public async Task<PageResult<CustomerDto>> ListAsync(string? q, int? page, int? pageSize, CancellationToken ct)
+    public async Task<PageResult<CustomerDto>> ListAsync(string? q, bool? active, int? page, int? pageSize, CancellationToken ct)
     {
         var bid = current.Require().BusinessId;
         var (p, size) = Validate.Paging(page, pageSize);
@@ -220,9 +220,10 @@ public sealed class CustomerService(NafaFlowDbContext db, ICurrentUserAccessor c
             var term = q.Trim();
             query = query.Where(c => c.Name.Contains(term) || (c.Email != null && c.Email.Contains(term)) || (c.Phone != null && c.Phone.Contains(term)));
         }
+        if (active is not null) query = query.Where(c => c.IsActive == active);
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(c => c.Name).ThenBy(c => c.Id).Skip((p - 1) * size).Take(size)
-            .Select(c => new CustomerDto(c.Id, c.Name, c.Email, c.Phone)).ToListAsync(ct);
+            .Select(c => new CustomerDto(c.Id, c.Name, c.Email, c.Phone, c.IsActive)).ToListAsync(ct);
         return new PageResult<CustomerDto>(items, total, p, size);
     }
 
@@ -233,25 +234,35 @@ public sealed class CustomerService(NafaFlowDbContext db, ICurrentUserAccessor c
         var now = Validate.ToUtcSeconds(clock.GetUtcNow());
         var entity = new Customer
         {
-            Id = Guid.CreateVersion7(), BusinessId = bid, Name = name, Email = email, Phone = phone, CreatedAtUtc = now, UpdatedAtUtc = now,
+            Id = Guid.CreateVersion7(), BusinessId = bid, Name = name, Email = email, Phone = phone, IsActive = input.IsActive ?? true,
+            CreatedAtUtc = now, UpdatedAtUtc = now,
         };
         db.Customers.Add(entity);
         await db.SaveChangesAsync(ct);
         await notifier.NotifyChangedAsync(bid, RealtimeTopics.CustomerCreated, CancellationToken.None);
-        return new CustomerDto(entity.Id, entity.Name, entity.Email, entity.Phone);
+        return new CustomerDto(entity.Id, entity.Name, entity.Email, entity.Phone, entity.IsActive);
     }
 
     public async Task<CustomerDto> UpdateAsync(Guid id, CustomerIn input, CancellationToken ct)
     {
         var bid = current.Require().BusinessId;
         var (name, email, phone) = ValidateCustomer(input);
-        var entity = await db.Customers.FirstOrDefaultAsync(c => c.Id == id && c.BusinessId == bid, ct)
-            ?? throw new NotFoundException("Customer not found.");
-        entity.Name = name; entity.Email = email; entity.Phone = phone;
-        entity.UpdatedAtUtc = Validate.ToUtcSeconds(clock.GetUtcNow());
-        await db.SaveChangesAsync(ct);
-        await notifier.NotifyChangedAsync(bid, RealtimeTopics.CustomerUpdated, CancellationToken.None);
-        return new CustomerDto(entity.Id, entity.Name, entity.Email, entity.Phone);
+        // Under the tenant lock so a booking cannot slip in between the upcoming-appointment check and the deactivation
+        return await transaction.RunAsync(bid, async _ =>
+        {
+            var entity = await db.Customers.FirstOrDefaultAsync(c => c.Id == id && c.BusinessId == bid, ct)
+                ?? throw new NotFoundException("Customer not found.");
+            var now = Validate.ToUtcSeconds(clock.GetUtcNow());
+            var isActive = input.IsActive ?? entity.IsActive;   // omitted keeps the current status
+            if (entity.IsActive && !isActive
+                && await db.Appointments.AnyAsync(a => a.BusinessId == bid && a.CustomerId == id
+                    && a.Status == AppointmentStatus.Confirmed && a.StartAtUtc > now, ct))
+                throw new ConflictException("This customer has upcoming appointments. Cancel them before deactivating the customer.");
+            entity.Name = name; entity.Email = email; entity.Phone = phone; entity.IsActive = isActive;
+            entity.UpdatedAtUtc = now;
+            await db.SaveChangesAsync(ct);
+            return new CustomerDto(entity.Id, entity.Name, entity.Email, entity.Phone, entity.IsActive);
+        }, ct, RealtimeTopics.CustomerUpdated);
     }
 
     private static (string Name, string? Email, string? Phone) ValidateCustomer(CustomerIn input)

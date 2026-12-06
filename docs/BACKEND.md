@@ -374,6 +374,24 @@ existed: `POST /appointments` rejects an appointment that is not fully inside th
 shortens its day keeps its earlier bookings. Replacement bookings made from a recovery offer reuse the cancelled slot and are not re-checked.
 **Not built:** per-weekday hours, days closed, breaks, per-staff hours, holidays. `deployment/scripts/Verify-WorkingHours.ps1` drives the behaviour.
 
+## Customer status (active / inactive)
+
+`Customers.IsActive` (`007_customer_active.sql`, default 1, so existing customers are unchanged) is set with the existing `PUT /customers/{id}`
+(`isActive`; omitted keeps the current status) by the owner or staff, and `GET /customers?active=true|false` filters. `POST /customers` creates active
+customers unless `isActive: false` is sent. The update runs under the tenant lock, so a booking cannot slip in between the check and the change.
+
+| Area | Rule for an inactive customer |
+|---|---|
+| Deactivating | 409 while the customer has upcoming `confirmed` appointments; history (appointments, waitlist entries, cases) is kept |
+| Booking (`POST /appointments`) | 400 on `customerId` ("This customer is inactive.") |
+| Waitlist | new entry, or moving an entry onto them: 400 on `customerId`; an existing waiting entry stays editable |
+| Recovery | not a candidate (`ComputeCandidatesAsync`); a pending offer is revoked at accept time (409 "no longer available", no appointment) |
+| Portal | new invite, invite summary and accept are 409; the business is hidden from `/portal/me`, appointments from `/portal/appointments`, cancel is 404. Reactivating restores all of it; the portal account itself is never changed |
+| Cancellation risk and dashboard | unchanged (history still counts) |
+
+**Not built:** unlinking a portal account, deactivating a portal account (only the per-business customer), bulk status changes, an audit trail of who
+changed the status. `deployment/scripts/Verify-CustomerStatus.ps1` drives the behaviour.
+
 ## Configuration
 
 Environment variables use `__` as the section separator. Nothing here is a secret except the connection string (when it
@@ -408,6 +426,7 @@ dotnet run --project backend/src/NafaFlow.API --urls http://localhost:5080  # AP
 ./deployment/scripts/Verify-Payment.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # paid / not paid
 ./deployment/scripts/Verify-WorkingHours.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # per-business working hours
 ./deployment/scripts/Verify-Portal.ps1 -Database <db>                      # customer portal (invites, isolation, cancel, roles); optional -RateLimitedUrl, -ApiLog
+./deployment/scripts/Verify-CustomerStatus.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # customer active / inactive
 cd deployment/scripts/realtime; npm ci; node Verify-Realtime.mjs --base http://localhost:5080   # SignalR live updates (see below)
 ```
 `Verify-Portal.ps1` uses `sqlcmd` fixtures scoped to its own rows (past appointment, expired invite), so pass the same database the API uses

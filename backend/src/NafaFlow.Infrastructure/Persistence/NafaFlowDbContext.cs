@@ -161,6 +161,7 @@ public partial class NafaFlowDbContext : DbContext
                 .HasPrecision(0)
                 .HasDefaultValueSql("(todatetimeoffset(sysutcdatetime(),'+00:00'))", "DF_Customers_CreatedAtUtc");
             entity.Property(e => e.Email).HasMaxLength(254);
+            entity.Property(e => e.IsActive).HasDefaultValue(true, "DF_Customers_IsActive");
             entity.Property(e => e.Name).HasMaxLength(100);
             entity.Property(e => e.Phone).HasMaxLength(16);
             entity.Property(e => e.UpdatedAtUtc)

@@ -37,8 +37,10 @@ public sealed class PortalService(NafaFlowDbContext db, ICurrentUserAccessor sta
         var expires = await transaction.RunAsync(bid, async _ =>
         {
             var now = engine.Now();
-            if (!await db.Customers.AsNoTracking().AnyAsync(c => c.Id == customerId && c.BusinessId == bid, ct))
-                throw new NotFoundException("Customer not found.");
+            var target = await db.Customers.AsNoTracking().Where(c => c.Id == customerId && c.BusinessId == bid)
+                .Select(c => new { c.IsActive }).FirstOrDefaultAsync(ct)
+                ?? throw new NotFoundException("Customer not found.");
+            if (!target.IsActive) throw new ConflictException("This customer is inactive. Reactivate the customer before sending a portal invite.");
             if (await db.CustomerAccountLinks.AnyAsync(l => l.CustomerId == customerId && l.BusinessId == bid, ct))
                 throw new ConflictException("This customer already has a portal account.");
 
@@ -71,10 +73,11 @@ public sealed class PortalService(NafaFlowDbContext db, ICurrentUserAccessor sta
                          where i.TokenHash == hash
                          join c in db.Customers on new { i.BusinessId, i.CustomerId } equals new { c.BusinessId, CustomerId = c.Id }
                          join b in db.Businesses on i.BusinessId equals b.Id
-                         select new { i.ExpiresAtUtc, i.UsedAtUtc, c.Name, c.Email, BusinessName = b.Name })
+                         select new { i.ExpiresAtUtc, i.UsedAtUtc, c.Name, c.Email, c.IsActive, BusinessName = b.Name })
             .FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Invite not found.");
 
         if (row.UsedAtUtc is not null) throw new ConflictException("This invite was already used.");
+        if (!row.IsActive) throw new ConflictException("This invite is no longer available. Please contact the business.");
         if (row.ExpiresAtUtc <= engine.Now()) throw new GoneException("This invite has expired.");
         return new PortalInviteDto(row.BusinessName, PortalRules.FirstName(row.Name), string.IsNullOrWhiteSpace(row.Email), row.ExpiresAtUtc);
     }
@@ -106,6 +109,7 @@ public sealed class PortalService(NafaFlowDbContext db, ICurrentUserAccessor sta
 
                 var customer = await db.Customers.AsNoTracking()
                     .FirstAsync(c => c.Id == invite.CustomerId && c.BusinessId == bid, ct);
+                if (!customer.IsActive) throw new ConflictException("This invite is no longer available. Please contact the business.");
                 if (await db.CustomerAccountLinks.AnyAsync(l => l.CustomerId == customer.Id, ct))
                     throw new ConflictException("This customer already has a portal account.");
 
@@ -202,6 +206,7 @@ public sealed class PortalService(NafaFlowDbContext db, ICurrentUserAccessor sta
                            where l.AccountId == accountId
                            join b in db.Businesses on l.BusinessId equals b.Id
                            join c in db.Customers on new { l.BusinessId, l.CustomerId } equals new { c.BusinessId, CustomerId = c.Id }
+                           where c.IsActive
                            orderby b.Name, b.Id
                            select new { BusinessId = b.Id, BusinessName = b.Name, CustomerName = c.Name }).ToListAsync(ct);
         return new PortalSessionDto(acct.Email,
@@ -232,6 +237,8 @@ public sealed class PortalService(NafaFlowDbContext db, ICurrentUserAccessor sta
     private IQueryable<Row> OwnRows(Guid accountId) =>
         from l in db.CustomerAccountLinks.AsNoTracking()
         where l.AccountId == accountId
+        join cu in db.Customers on new { l.BusinessId, l.CustomerId } equals new { cu.BusinessId, CustomerId = cu.Id }
+        where cu.IsActive
         join a in db.Appointments on new { l.BusinessId, l.CustomerId } equals new { a.BusinessId, a.CustomerId }
         join b in db.Businesses on a.BusinessId equals b.Id
         join sv in db.Services on a.ServiceId equals sv.Id
@@ -273,7 +280,8 @@ public sealed class PortalService(NafaFlowDbContext db, ICurrentUserAccessor sta
         var bid = await (from a in db.Appointments.AsNoTracking()
                          where a.Id == id
                          join l in db.CustomerAccountLinks on new { a.BusinessId, a.CustomerId } equals new { l.BusinessId, l.CustomerId }
-                         where l.AccountId == accountId
+                         join cu in db.Customers on new { l.BusinessId, l.CustomerId } equals new { cu.BusinessId, CustomerId = cu.Id }
+                         where l.AccountId == accountId && cu.IsActive
                          select (Guid?)a.BusinessId).FirstOrDefaultAsync(ct)
             ?? throw new NotFoundException("Appointment not found.");
 
