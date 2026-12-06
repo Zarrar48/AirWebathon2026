@@ -8,7 +8,9 @@ import { useToast } from '@/components/feedback/Toast'
 import { FormField, RhfDate, RhfSelect, RhfTime, Textarea } from '@/components/forms/Fields'
 import { useCreateAppointment, useCustomerLookup, useServiceLookup, useStaffLookup } from '@/services/queries'
 import { ApiError } from '@/services/http'
-import { appointmentSchema, WORK_END, WORK_START, type AppointmentForm } from '@/schemas/appointments'
+import { appointmentSchema, type AppointmentForm } from '@/schemas/appointments'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { clockToMinutes, minutesToClock, DEFAULT_WORK_END, DEFAULT_WORK_START } from '@/utils/hours'
 import { applyServerErrors } from '@/utils/forms'
 import { formatMoney, formatTime, pktTime, pktToIso, todayPkt } from '@/utils/format'
 
@@ -25,6 +27,9 @@ export function AppointmentFormDialog({ open, onOpenChange, defaultDate, default
     resolver: zodResolver(appointmentSchema),
     defaultValues: { customerId: '', serviceId: '', staffId: defaultStaffId ?? '', date: defaultDate ?? todayPkt(), time: '', notes: '' },
   })
+  const { session } = useAuth()
+  const WORK_START = session?.business.workStart ?? DEFAULT_WORK_START
+  const WORK_END = session?.business.workEnd ?? DEFAULT_WORK_END
   const [serviceId, date, time] = useWatch({ control, name: ['serviceId', 'date', 'time'] })
   const service = services.data?.items.find((s) => s.id === serviceId)
   const endLabel = service && date && time ? formatTime(new Date(new Date(pktToIso(date, time)).getTime() + service.durationMinutes * 60_000).toISOString()) : null
@@ -40,8 +45,10 @@ export function AppointmentFormDialog({ open, onOpenChange, defaultDate, default
     const startIso = pktToIso(v.date, v.time)
     // Client-side hints; the server remains authoritative
     if (new Date(startIso).getTime() <= Date.now()) return setError('time', { message: 'Choose a time in the future' })
-    const endHHMM = svc ? pktTime(new Date(new Date(startIso).getTime() + svc.durationMinutes * 60_000)) : WORK_END
-    if (v.time < WORK_START || endHHMM > WORK_END || endHHMM <= v.time) return setError('time', { message: 'Appointments run 09:00–21:00 PKT and must finish by 21:00' })
+    const startMin = clockToMinutes(v.time)
+    const rawEnd = svc ? clockToMinutes(pktTime(new Date(new Date(startIso).getTime() + svc.durationMinutes * 60_000))) : clockToMinutes(WORK_END)
+    const endMin = rawEnd <= startMin ? rawEnd + 24 * 60 : rawEnd   // an end at 00:00 is midnight of the same working day
+    if (startMin < clockToMinutes(WORK_START) || endMin > clockToMinutes(WORK_END)) return setError('time', { message: `Appointments run ${WORK_START}–${WORK_END} PKT and must finish by ${WORK_END}` })
     try {
       await create.mutateAsync({ customerId: v.customerId, serviceId: v.serviceId, staffId: v.staffId, startAtUtc: startIso, notes: v.notes || undefined })
       toast.success('Appointment booked.')
@@ -74,7 +81,7 @@ export function AppointmentFormDialog({ open, onOpenChange, defaultDate, default
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label="Date" error={errors.date?.message} required>{(p) => <RhfDate {...p} control={control} name="date" min={todayPkt()} />}</FormField>
-            <FormField label="Start time" error={errors.time?.message} required>{(p) => <RhfTime {...p} control={control} name="time" min={WORK_START} max="20:45" />}</FormField>
+            <FormField label="Start time" error={errors.time?.message} required>{(p) => <RhfTime {...p} control={control} name="time" min={WORK_START} max={minutesToClock(Math.max(clockToMinutes(WORK_START), clockToMinutes(WORK_END) - 15))} />}</FormField>
           </div>
           {service ? (
             <p className="rounded-md bg-blush px-3 py-2 text-sm" aria-live="polite">

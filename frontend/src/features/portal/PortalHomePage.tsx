@@ -74,7 +74,7 @@ export default function PortalHomePage() {
     { key: 'service', header: 'Service', cell: (a) => a.serviceName },
     { key: 'staff', header: 'With', cell: (a) => a.staffFirstName },
     { key: 'price', header: 'Price', className: 'tnum', cell: (a) => formatMoney(a.price) },
-    { key: 'status', header: 'Status', cell: (a) => <StatusBadge status={a.status} /> },
+    { key: 'status', header: 'Status', cell: (a) => <><StatusBadge status={a.status} />{a.paymentStatus === 'paid' ? <span className="mt-1 block text-xs text-muted">Marked paid by the salon</span> : null}</> },
     { key: 'actions', header: 'Actions', actions: true, className: 'text-right', cell: (a) => a.canCancel
       ? <Button size="sm" variant="secondary" onClick={() => setCancelling(a)} aria-label={`Cancel ${a.serviceName} on ${formatDayTime(a.startAtUtc)}`} data-testid="portal-cancel">Cancel</Button>
       : <span className="text-sm text-muted">—</span> },

@@ -5,7 +5,7 @@ import type {
   Appointment, Candidate, CaseStatus, Customer, Dashboard, OfferStatus, OfferSummary, Priority, RecoveryCase,
   Service, SessionUser, Staff, WaitlistEntry, WaitlistStatus,
 } from '@/types/api'
-import { addDays, pktDate, pktTime, pktToIso, todayPkt } from '@/utils/format'
+import { addDays, pktTime, pktToIso, todayPkt } from '@/utils/format'
 
 const BASE = '/api/v1'
 const MIN = 60_000
@@ -18,7 +18,7 @@ interface WaitRow { id: string; customerId: string; serviceId: string; preferred
 interface CaseRow { id: string; originalId: string; replacementId: string | null; status: CaseStatus; closeReason: string | null; closeCode: string | null; created: number }
 interface OfferRow { id: string; caseId: string; waitId: string; token: string; score: number; status: OfferStatus; expires: number; responded: number | null }
 
-const business = { id: uuid(), name: 'Rose & Co Studio', timeZone: 'Asia/Karachi', currency: 'PKR' as const }
+const business = { id: uuid(), name: 'Rose & Co Studio', timeZone: 'Asia/Karachi', currency: 'PKR' as const, workStart: '09:00', workEnd: '21:00' }
 // Dev convenience: keep the mock session across hot reloads (synthetic data only)
 let user: SessionUser | null = JSON.parse(sessionStorage.getItem('nf-mock-user') ?? 'null') as SessionUser | null
 const setUser = (u: SessionUser | null) => { user = u; sessionStorage.setItem('nf-mock-user', JSON.stringify(u)) }
@@ -52,7 +52,7 @@ function seed() {
     appts.push({
       id: uuid(), customerId: cust.id, staffId: st.id, serviceId: svc.id,
       startAtUtc: iso(start), endAtUtc: iso(start + svc.durationMinutes * MIN), price: svc.price, status: 'confirmed',
-      notes: null, cancelReason: null, cancelledAtUtc: null, recoveryCaseId: null, cancelledAt: null,
+      notes: null, cancelReason: null, cancelledAtUtc: null, recoveryCaseId: null, cancelledAt: null, paymentStatus: 'unpaid', paidAtUtc: null,
     })
   }
   slot(tomorrow, '14:00', hair, ayesha, a)
@@ -192,9 +192,11 @@ function publicOfferView(token: string) {
   return { o, c, a }
 }
 
+const toMin = (hhmm: string) => { const [h = 0, m = 0] = hhmm.split(':').map(Number); return h * 60 + m }
 const validHours = (s: number, e: number) => {
-  const st = pktTime(new Date(s)), en = pktTime(new Date(e)), sameDay = pktDate(new Date(s)) === pktDate(new Date(e))
-  return st >= '09:00' && sameDay && en <= '21:00' && en > st
+  const st = toMin(pktTime(new Date(s)))
+  const rawEnd = toMin(pktTime(new Date(e))), en = rawEnd <= st ? rawEnd + 1440 : rawEnd
+  return st >= toMin(business.workStart) && en <= toMin(business.workEnd) && en > st && (e - s) < 24 * 60 * MIN
 }
 
 export const handlers = [
@@ -222,6 +224,19 @@ export const handlers = [
     const b = (await request.json()) as { name: string }
     if (b.name.trim().length < 2) return problem(400, 'Validation failed', undefined, { name: ['Enter at least 2 characters.'] })
     business.name = b.name.trim()
+    return HttpResponse.json(business)
+  }),
+
+  http.put(`${BASE}/business/working-hours`, async ({ request }) => {
+    const denied = guard() ?? ownerOnly(); if (denied) return denied
+    const b = (await request.json()) as { start?: string; end?: string }
+    const ok = (t?: string, end = false) => typeof t === 'string' && /^([01]\d|2[0-3]|24):[0-5]\d$/.test(t) && toMin(t) % 15 === 0 && (end || toMin(t) < 1440) && toMin(t) <= 1440
+    const errs: Record<string, string[]> = {}
+    if (!ok(b.start)) errs.start = ['Start must be a time like 09:00 on a quarter hour.']
+    if (!ok(b.end, true)) errs.end = ['End must be a time like 21:00 on a quarter hour.']
+    if (!errs.start && !errs.end && toMin(b.end!) - toMin(b.start!) < 60) errs.end = ['Working hours must cover at least one hour.']
+    if (errs.start || errs.end) return problem(400, 'Validation failed', undefined, errs)
+    business.workStart = b.start!; business.workEnd = b.end!
     return HttpResponse.json(business)
   }),
 
@@ -309,13 +324,23 @@ export const handlers = [
     const start = new Date(b.startAtUtc).getTime(), end = start + s.durationMinutes * MIN
     if (!s.isActive || !st.isActive) return problem(409, 'Conflict', 'The service or team member is inactive.')
     if (start <= nowMs()) return problem(400, 'Validation failed', undefined, { startAtUtc: ['Choose a future time.'] })
-    if (!validHours(start, end)) return problem(400, 'Validation failed', undefined, { startAtUtc: ['Appointments run 09:00–21:00 PKT and must finish by 21:00.'] })
+    if (!validHours(start, end)) return problem(400, 'Validation failed', undefined, { startAtUtc: [`Appointments must fall within this business's working hours ${business.workStart}-${business.workEnd} PKT.`] })
     if (appts.some((r) => r.staffId === st.id && overlaps(r, start, end))) return problem(409, 'Conflict', `${st.name} already has an appointment in this time.`)
     if (appts.some((r) => r.customerId === cu.id && overlaps(r, start, end))) return problem(409, 'Conflict', `${cu.name} already has an appointment in this time.`)
-    const row: ApptRow = { id: uuid(), customerId: cu.id, staffId: st.id, serviceId: s.id, startAtUtc: iso(start), endAtUtc: iso(end), price: s.price, status: 'confirmed', notes: b.notes?.trim() || null, cancelReason: null, cancelledAtUtc: null, recoveryCaseId: null, cancelledAt: null }
+    const row: ApptRow = { id: uuid(), customerId: cu.id, staffId: st.id, serviceId: s.id, startAtUtc: iso(start), endAtUtc: iso(end), price: s.price, status: 'confirmed', notes: b.notes?.trim() || null, cancelReason: null, cancelledAtUtc: null, recoveryCaseId: null, cancelledAt: null, paymentStatus: 'unpaid', paidAtUtc: null }
     appts.push(row)
     reconcileManualFill()
     return HttpResponse.json(toAppt(row), { status: 201 })
+  }),
+  http.post(`${BASE}/appointments/:id/payment`, async ({ request, params }) => {
+    const denied = guard(); if (denied) return denied
+    const a = appts.find((x) => x.id === params.id); if (!a) return problem(404, 'Not found')
+    const b = (await request.json()) as { paid?: unknown }
+    if (typeof b.paid !== 'boolean') return problem(400, 'Validation failed', undefined, { paid: ['Paid must be true or false.'] })
+    if (b.paid && a.status === 'cancelled' && a.paymentStatus !== 'paid') return problem(409, 'Conflict', 'A cancelled appointment cannot be marked paid.')
+    const target = b.paid ? 'paid' : 'unpaid'
+    if (a.paymentStatus !== target) { a.paymentStatus = target; a.paidAtUtc = b.paid ? iso(nowMs()) : null }
+    return HttpResponse.json(toAppt(a))
   }),
   http.post(`${BASE}/appointments/:id/cancel`, async ({ request, params }) => {
     const denied = guard(); if (denied) return denied
@@ -454,7 +479,7 @@ export const handlers = [
     const w = waits.find((x) => x.id === o.waitId)!
     const s = startOf(a), e = endOf(a)
     if (c.status !== 'offered' || w.status !== 'waiting' || appts.some((r2) => r2.id !== a.id && (r2.staffId === a.staffId || r2.customerId === w.customerId) && overlaps(r2, s, e))) return problem(409, 'Conflict', 'Sorry, this slot is no longer available.')
-    const rep: ApptRow = { id: uuid(), customerId: w.customerId, staffId: a.staffId, serviceId: a.serviceId, startAtUtc: a.startAtUtc, endAtUtc: a.endAtUtc, price: a.price, status: 'confirmed', notes: null, cancelReason: null, cancelledAtUtc: null, recoveryCaseId: c.id, cancelledAt: null }
+    const rep: ApptRow = { id: uuid(), customerId: w.customerId, staffId: a.staffId, serviceId: a.serviceId, startAtUtc: a.startAtUtc, endAtUtc: a.endAtUtc, price: a.price, status: 'confirmed', notes: null, cancelReason: null, cancelledAtUtc: null, recoveryCaseId: c.id, cancelledAt: null, paymentStatus: 'unpaid', paidAtUtc: null }
     appts.push(rep)
     o.status = 'accepted'; o.responded = nowMs(); w.status = 'booked'; c.status = 'recovered'; c.replacementId = rep.id
     return decision(rep.id)

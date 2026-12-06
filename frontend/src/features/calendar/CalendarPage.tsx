@@ -9,12 +9,14 @@ import { useAppointments, useStaffLookup } from '@/services/queries'
 import { useDocumentTitle, useMediaQuery } from '@/hooks'
 import { addDays, formatMoney, formatTime, formatTimeRange, pktDayName, pktRange, pktTime, todayPkt } from '@/utils/format'
 import { cn } from '@/utils/cn'
+import { useAuth } from '@/features/auth/AuthProvider'
+import { clockToMinutes, DEFAULT_WORK_END, DEFAULT_WORK_START } from '@/utils/hours'
 import type { Appointment } from '@/types/api'
 
 const HOUR_PX = 64
-const FIRST_HOUR = 9
-const LAST_HOUR = 21
 const minutesOfDay = (iso: string) => { const [h, m] = pktTime(iso).split(':').map(Number) as [number, number]; return h * 60 + m }
+// An appointment that ends at midnight reads 00:00; treat it as the end of the day
+const endMinutesOfDay = (a: Appointment) => { const s = minutesOfDay(a.startAtUtc), e = minutesOfDay(a.endAtUtc); return e <= s ? e + 24 * 60 : e }
 
 const blockTone: Record<Appointment['status'], string> = {
   confirmed: 'border-action bg-accent text-ink',
@@ -23,9 +25,9 @@ const blockTone: Record<Appointment['status'], string> = {
   cancelled: 'border-dashed border-danger bg-surface text-muted',
 }
 
-function Block({ a, half, side, onOpen }: { a: Appointment; half: boolean; side: 'left' | 'right'; onOpen: () => void }) {
-  const top = ((minutesOfDay(a.startAtUtc) - FIRST_HOUR * 60) / 60) * HOUR_PX
-  const height = Math.max(28, ((minutesOfDay(a.endAtUtc) - minutesOfDay(a.startAtUtc)) / 60) * HOUR_PX - 2)
+function Block({ a, half, side, firstHour, onOpen }: { a: Appointment; half: boolean; side: 'left' | 'right'; firstHour: number; onOpen: () => void }) {
+  const top = ((minutesOfDay(a.startAtUtc) - firstHour * 60) / 60) * HOUR_PX
+  const height = Math.max(28, ((endMinutesOfDay(a) - minutesOfDay(a.startAtUtc)) / 60) * HOUR_PX - 2)
   return (
     <button
       type="button" onClick={onOpen} style={{ top, height }}
@@ -54,8 +56,14 @@ export default function CalendarPage() {
     const active = (staff.data?.items ?? []).filter((s) => s.isActive && (!staffId || s.id === staffId))
     return active.map((s) => ({ staff: s, items: (data?.items ?? []).filter((a) => a.staffId === s.id) }))
   }, [staff.data, data, staffId])
-  const hours = Array.from({ length: LAST_HOUR - FIRST_HOUR }, (_, i) => FIRST_HOUR + i)
   const items = data?.items ?? []
+  // The grid follows the business's working hours, widened so no booked appointment (made under older hours) falls outside it
+  const { session } = useAuth()
+  const workStart = clockToMinutes(session?.business.workStart ?? DEFAULT_WORK_START)
+  const workEnd = clockToMinutes(session?.business.workEnd ?? DEFAULT_WORK_END)
+  const firstHour = Math.floor(Math.min(workStart, ...items.map((a) => minutesOfDay(a.startAtUtc))) / 60)
+  const lastHour = Math.ceil(Math.max(workEnd, ...items.map(endMinutesOfDay)) / 60)
+  const hours = Array.from({ length: Math.max(1, lastHour - firstHour) }, (_, i) => firstHour + i)
 
   return (
     <>
@@ -95,14 +103,14 @@ export default function CalendarPage() {
             <div className="sticky left-0 z-10 border-b border-line bg-blush" />
             {columns.map((c) => <div key={c.staff.id} className="border-b border-l border-line bg-blush px-3 py-2 text-sm font-semibold">{c.staff.name}</div>)}
             <div className="relative sticky left-0 z-10 bg-surface" style={{ height: hours.length * HOUR_PX }}>
-              {hours.map((h, i) => <span key={h} className="tnum absolute right-2 -translate-y-1/2 text-xs text-muted" style={{ top: i * HOUR_PX + (i === 0 ? 8 : 0) }}>{h > 12 ? h - 12 : h} {h >= 12 ? 'PM' : 'AM'}</span>)}
+              {hours.map((h, i) => <span key={h} className="tnum absolute right-2 -translate-y-1/2 text-xs text-muted" style={{ top: i * HOUR_PX + (i === 0 ? 8 : 0) }}>{h % 12 === 0 ? 12 : h % 12} {h % 24 >= 12 ? 'PM' : 'AM'}</span>)}
             </div>
             {columns.map((c) => (
               <div key={c.staff.id} className="relative border-l border-line" style={{ height: hours.length * HOUR_PX }}>
                 {hours.map((h, i) => <div key={h} className="absolute inset-x-0 border-t border-line" style={{ top: i * HOUR_PX }} />)}
                 {c.items.map((a) => {
                   const overlapping = c.items.some((o) => o.id !== a.id && o.startAtUtc < a.endAtUtc && o.endAtUtc > a.startAtUtc && (o.status === 'cancelled') !== (a.status === 'cancelled'))
-                  return <Block key={a.id} a={a} half={overlapping} side={a.status === 'cancelled' ? 'left' : 'right'} onOpen={() => setSelected(a)} />
+                  return <Block key={a.id} a={a} half={overlapping} side={a.status === 'cancelled' ? 'left' : 'right'} firstHour={firstHour} onOpen={() => setSelected(a)} />
                 })}
               </div>
             ))}

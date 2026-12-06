@@ -74,6 +74,15 @@ export function useUpdateBusiness() {
   })
 }
 
+export function useUpdateWorkingHours() {
+  const qc = useQueryClient()
+  const { session } = useAuth()
+  return useMutation({
+    mutationFn: ({ start, end }: { start: string; end: string }) => businessApi.updateWorkingHours(start, end),
+    onSuccess: (business) => { if (session) qc.setQueryData(['session'], { ...session, business }) },
+  })
+}
+
 // ---- appointments ----
 export const useAppointments = (f: AppointmentFilters) =>
   useQuery({ queryKey: [...keys.appointments, f], queryFn: ({ signal }) => appointmentsApi.list(f, signal), placeholderData: keepPreviousData })
@@ -85,6 +94,10 @@ export function useCreateAppointment() {
 export function useCancelAppointment() {
   const invalidate = useInvalidateOperations()
   return useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => appointmentsApi.cancel(id, reason), onSuccess: invalidate })
+}
+export function useSetPayment() {
+  const invalidate = useInvalidateOperations()
+  return useMutation({ mutationFn: ({ id, paid }: { id: string; paid: boolean }) => appointmentsApi.setPayment(id, paid), onSuccess: invalidate })
 }
 export function useAppointmentStatus() {
   const invalidate = useInvalidateOperations()

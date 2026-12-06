@@ -4,7 +4,7 @@ import { Button, buttonClasses } from '@/components/ui/Button'
 import { Drawer } from '@/components/ui/Dialog'
 import { StatusBadge, InlineError } from '@/components/feedback/Feedback'
 import { useToast } from '@/components/feedback/Toast'
-import { useAppointmentStatus } from '@/services/queries'
+import { useAppointmentStatus, useSetPayment } from '@/services/queries'
 import { CancelAppointmentDialog } from './CancelDialog'
 import { formatDayTime, formatMoney, formatTimeRange } from '@/utils/format'
 import type { Appointment } from '@/types/api'
@@ -15,6 +15,7 @@ export function AppointmentDrawer({ appointment, onClose }: Props) {
   const [override, setOverride] = useState<Appointment | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const status = useAppointmentStatus()
+  const payment = useSetPayment()
   const toast = useToast()
   const current = override && override.id === appointment?.id ? override : appointment
   const started = current ? new Date(current.startAtUtc).getTime() <= Date.now() : false
@@ -28,9 +29,20 @@ export function AppointmentDrawer({ appointment, onClose }: Props) {
     } catch { /* surfaced via status.error */ }
   }
 
+  // Records what staff say happened. Nothing is processed or verified, so the wording is "Marked paid".
+  const togglePaid = async () => {
+    if (!current) return
+    const paid = current.paymentStatus !== 'paid'
+    try {
+      const updated = await payment.mutateAsync({ id: current.id, paid })
+      setOverride(updated)
+      toast.success(paid ? 'Marked paid.' : 'Marked not paid.')
+    } catch { /* surfaced via payment.error */ }
+  }
+
   return (
     <>
-      <Drawer open={current !== null} onOpenChange={(o) => { if (!o) { setOverride(null); status.reset(); onClose() } }} title="Appointment"
+      <Drawer open={current !== null} onOpenChange={(o) => { if (!o) { setOverride(null); status.reset(); payment.reset(); onClose() } }} title="Appointment"
         description={current ? `${current.serviceName} with ${current.staffName}` : undefined}>
         {current ? (
           <div className="flex flex-col gap-5">
@@ -40,11 +52,15 @@ export function AppointmentDrawer({ appointment, onClose }: Props) {
               <dt className="text-muted">When</dt><dd>{formatDayTime(current.startAtUtc)} <span className="text-muted">({formatTimeRange(current.startAtUtc, current.endAtUtc)})</span></dd>
               <dt className="text-muted">Service</dt><dd>{current.serviceName}</dd>
               <dt className="text-muted">Team member</dt><dd>{current.staffName}</dd>
+              <dt className="text-muted">Payment</dt><dd data-testid="payment-status">{current.paymentStatus === 'paid' ? 'Marked paid' : 'Not paid'}</dd>
               {current.notes ? <><dt className="text-muted">Notes</dt><dd className="whitespace-pre-wrap">{current.notes}</dd></> : null}
               {current.status === 'cancelled' ? <><dt className="text-muted">Reason</dt><dd className="whitespace-pre-wrap">{current.cancelReason ?? 'No reason recorded'}</dd></> : null}
             </dl>
-            <InlineError error={status.error} />
+            <InlineError error={status.error ?? payment.error} />
             <div className="flex flex-col gap-2">
+              {current.status !== 'cancelled' || current.paymentStatus === 'paid'
+                ? <Button variant="secondary" loading={payment.isPending} onClick={() => void togglePaid()} data-testid="toggle-paid">{current.paymentStatus === 'paid' ? 'Mark as not paid' : 'Mark as paid'}</Button>
+                : null}
               {current.recoveryCaseId ? <Link to={`/app/recovery/${current.recoveryCaseId}`} className={buttonClasses('secondary')} onClick={onClose}>View recovery case</Link> : null}
               {current.status === 'confirmed' && started ? (
                 <div className="grid grid-cols-2 gap-2">

@@ -13,6 +13,7 @@ import { businessSchema, type BusinessForm } from '@/schemas/catalog'
 import { applyServerErrors } from '@/utils/forms'
 import { usePwa } from '@/hooks/pwa'
 import { LogoCard } from './LogoCard'
+import { WorkingHoursCard } from './WorkingHoursCard'
 import { useDocumentTitle } from '@/hooks'
 
 export default function SettingsPage() {
@@ -48,6 +49,7 @@ export default function SettingsPage() {
             {isOwner ? <div><Button type="submit" loading={update.isPending} disabled={!isDirty}>Save changes</Button></div> : null}
           </form>
         </Card>
+        <WorkingHoursCard key={`${session.business.workStart}-${session.business.workEnd}`} business={session.business} isOwner={isOwner} />
         {session.business.logoVersion !== undefined ? <LogoCard business={session.business} isOwner={isOwner} /> : null}
         <Card>
           <h2 className="display text-xl font-semibold">Your account</h2>

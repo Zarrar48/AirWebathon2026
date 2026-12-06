@@ -7,7 +7,8 @@ export type CaseStatus = 'open' | 'offered' | 'recovered' | 'expired' | 'closed'
 export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'revoked'
 
 // logoVersion is present only when the server supports business logos (null = none uploaded)
-export interface Business { id: string; name: string; timeZone: string; currency: 'PKR'; logoVersion?: string | null }
+export interface Business { id: string; name: string; timeZone: string; currency: 'PKR'; logoVersion?: string | null; workStart: string; workEnd: string }
+export type PaymentStatus = 'unpaid' | 'paid'
 export interface SessionUser { id: string; name: string; email: string; role: Role }
 export interface Session { user: SessionUser; business: Business }
 export interface RegisterIn { businessName: string; name: string; email: string; password: string }
@@ -27,6 +28,7 @@ export interface Appointment {
   startAtUtc: string; endAtUtc: string; price: number
   status: AppointmentStatus; notes: string | null; cancelReason: string | null
   cancelledAtUtc: string | null; recoveryCaseId: string | null
+  paymentStatus: PaymentStatus; paidAtUtc: string | null
 }
 
 export interface WaitlistIn {
@@ -91,6 +93,6 @@ export interface PortalSession { email: string; businesses: PortalBusiness[] }
 export interface PortalAppointment {
   id: string; businessName: string; serviceName: string; staffFirstName: string
   startAtUtc: string; endAtUtc: string; price: number; currency: 'PKR'
-  status: AppointmentStatus; canCancel: boolean
+  status: AppointmentStatus; canCancel: boolean; paymentStatus: PaymentStatus
 }
 export type PortalScope = 'upcoming' | 'past'

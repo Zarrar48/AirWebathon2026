@@ -18,6 +18,7 @@ export const authApi = {
 export const businessApi = {
   get: () => http.get<Business>('/business'),
   update: (name: string) => http.put<Business>('/business', { name }),
+  updateWorkingHours: (start: string, end: string) => http.put<Business>('/business/working-hours', { start, end }),
   uploadLogo: (file: File) => { const body = new FormData(); body.append('file', file); return http.put<Business>('/business/logo', body) },
   removeLogo: () => http.delete('/business/logo'),
 }
@@ -46,6 +47,7 @@ export const appointmentsApi = {
   cancel: (id: string, reason: string) => http.post<CancelResult>(`/appointments/${id}/cancel`, { reason }),
   complete: (id: string) => http.post<Appointment>(`/appointments/${id}/complete`, {}),
   noShow: (id: string) => http.post<Appointment>(`/appointments/${id}/no-show`, {}),
+  setPayment: (id: string, paid: boolean) => http.post<Appointment>(`/appointments/${id}/payment`, { paid }),
 }
 
 export interface WaitlistFilters extends ListParams { status?: WaitlistStatus; serviceId?: string }
