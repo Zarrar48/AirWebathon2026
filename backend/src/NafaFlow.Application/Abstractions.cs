@@ -41,6 +41,17 @@ public interface IAuthService
     Task<SessionDto> GetSessionAsync(CancellationToken ct);
     // Cookie revalidation: the account must still exist, be active and keep its role
     Task<bool> IsPrincipalValidAsync(Guid userId, Guid businessId, string role, CancellationToken ct);
+    // The signed-in user changes their own password (current password required)
+    Task ChangePasswordAsync(ChangePasswordIn input, CancellationToken ct);
+}
+
+// Owner-only management of the business's login accounts
+public interface IUserService
+{
+    Task<PageResult<UserDto>> ListAsync(string? q, string? role, bool? active, int? page, int? pageSize, CancellationToken ct);
+    Task<UserDto> CreateAsync(UserIn input, CancellationToken ct);
+    Task<UserDto> UpdateAsync(Guid id, UserUpdateIn input, CancellationToken ct);
+    Task SetPasswordAsync(Guid id, PasswordIn input, CancellationToken ct);
 }
 
 public interface IBusinessService

@@ -22,6 +22,12 @@ public sealed record ServiceDto(Guid Id, string Name, int DurationMinutes, decim
 public sealed record StaffIn(string? Name, bool? IsActive);
 public sealed record StaffDto(Guid Id, string Name, bool IsActive);
 
+public sealed record UserDto(Guid Id, string Name, string Email, string Role, bool IsActive, DateTimeOffset CreatedAtUtc, bool IsCurrent);
+public sealed record UserIn(string? Name, string? Email, string? Role, string? Password);
+public sealed record UserUpdateIn(string? Name, string? Role, bool? IsActive);
+public sealed record PasswordIn(string? Password);
+public sealed record ChangePasswordIn(string? CurrentPassword, string? NewPassword);
+
 public sealed record CustomerIn(string? Name, string? Email, string? Phone, bool? IsActive = null);
 public sealed record CustomerDto(Guid Id, string Name, string? Email, string? Phone, bool IsActive);
 

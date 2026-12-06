@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<RecoveryEngine>();
         services.AddScoped<AppointmentCancellation>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IUserService, UserService>();
         services.AddScoped<IBusinessService, BusinessService>();
         services.AddScoped<IBusinessLogoService, BusinessLogoService>();
         services.AddScoped<ICatalogService, CatalogService>();

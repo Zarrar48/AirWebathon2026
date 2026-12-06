@@ -43,6 +43,12 @@ public static class AuthEndpoints
         api.MapGet("/auth/me", async (IAuthService auth, CancellationToken ct) => Results.Ok(await auth.GetSessionAsync(ct)))
             .RequireAuthorization("Member").WithName("getSession").Produces<SessionDto>();
 
+        api.MapPost("/auth/change-password", async (ChangePasswordIn? body, IAuthService auth, CancellationToken ct) =>
+        {
+            await auth.ChangePasswordAsync(body ?? new ChangePasswordIn(null, null), ct);
+            return Results.NoContent();
+        }).RequireAuthorization("Member").RequireRateLimiting("auth").WithName("changePassword").Produces(204);
+
         api.MapPost("/auth/logout", async (HttpContext ctx) =>
         {
             await ctx.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);

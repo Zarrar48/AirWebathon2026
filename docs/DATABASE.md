@@ -15,6 +15,7 @@ authority**. EF Core is generated from the live database (database-first) and EF
 | `database/schema/005_appointment_payment.sql` | `Appointments.PaymentStatus` (`unpaid`/`paid`, default `unpaid`) and `PaidAtUtc`; CHECKs tie them together (paid <=> timestamp) and keep the timestamp at UTC offset 0 |
 | `database/schema/006_business_working_hours.sql` | `Businesses.WorkStartMinute` / `WorkEndMinute` (smallint, minutes since PKT midnight, default 540 / 1260 = 09:00-21:00); CHECKs: quarter-hour steps, at least 60 minutes, 0-1440 |
 | `database/schema/007_customer_active.sql` | `Customers.IsActive` (bit NOT NULL, default 1 so every existing customer stays active); the rules that use it live in the application |
+| `database/schema/008_user_roles.sql` | `CK_Users_Role` widened from owner / staff to owner / manager / staff; existing rows unchanged. What each role may do is enforced by the API |
 | `database/Apply-Database.ps1` | ordered, idempotent runner; records each script in `dbo.SchemaVersions` and skips applied ones |
 | `database/verification/*.sql`, `Run-Verification.ps1` | schema assertions and negative probes on a throwaway `NafaFlow_Test_<runId>` database |
 | `database/seeds/README.md` | demo data is created by the API seeder, not SQL |
