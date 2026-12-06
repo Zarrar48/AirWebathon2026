@@ -47,6 +47,10 @@ if ($isAdmin) {
     if (-not (Get-WebGlobalModule -Name AspNetCoreModuleV2 -ErrorAction SilentlyContinue)) {
         throw 'AspNetCoreModuleV2 is not installed. Install the .NET 10 ASP.NET Core Hosting Bundle, then re-run.'
     }
+    # Live updates (/hubs/live) use WebSockets; without the IIS feature clients fall back to long polling, so this is a warning only
+    if (-not (Get-WebGlobalModule -Name WebSocketModule -ErrorAction SilentlyContinue)) {
+        Write-Warning 'IIS WebSocket Protocol feature not found (WebSocketModule): live updates will use long polling. Install it: Install-WindowsFeature Web-WebSockets (Server) or Enable-WindowsOptionalFeature -Online -FeatureName IIS-WebSockets (Windows 10/11).'
+    }
 }
 $runtimes = (& dotnet --list-runtimes 2>$null) -join "`n"
 if ($runtimes -notmatch 'Microsoft\.AspNetCore\.App 10\.') { Write-Warning 'No ASP.NET Core 10 runtime found by `dotnet --list-runtimes`; the Hosting Bundle must provide it.' }

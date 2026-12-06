@@ -1,0 +1,11 @@
+{
+  "name": "nafaflow-realtime-verification",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SignalR live-update verification for NafaFlow (see Verify-Realtime.mjs). Not part of the deployed product.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@microsoft/signalr": "10.0.11"
+  }
+}

@@ -123,7 +123,7 @@ public sealed class PublicOfferService(NafaFlowDbContext db, BusinessTransaction
                 recoveryCase.Id, "The slot was filled by another booking.", ct);
             await db.SaveChangesAsync(ct);
             return (Guid?)replacement.Id;
-        }, ct);
+        }, ct, RealtimeTopics.OfferAccepted);
 
         var view = await ViewAsync(hash, bid, ct);
         return new PublicDecisionDto(OfferStatus.Accepted, replacementId, view.BusinessName, view.ServiceName, view.Start);
@@ -167,7 +167,7 @@ public sealed class PublicOfferService(NafaFlowDbContext db, BusinessTransaction
             }
             await db.SaveChangesAsync(ct);
             return true;
-        }, ct);
+        }, ct, RealtimeTopics.Schedule);
 
         var view = await ViewAsync(hash, bid, ct);
         return new PublicDecisionDto(OfferStatus.Declined, null, view.BusinessName, view.ServiceName, view.Start);

@@ -135,7 +135,7 @@ public sealed class AppointmentService(NafaFlowDbContext db, ICurrentUserAccesso
             await engine.CloseCasesOverlappingAsync(bid, staff.Id, start, end, null, "The slot was filled by another booking.", ct);
             await db.SaveChangesAsync(ct);
             return entity.Id;
-        }, ct);
+        }, ct, RealtimeTopics.Schedule);
 
         return await GetAsync(newId, ct);
     }
@@ -191,7 +191,7 @@ public sealed class AppointmentService(NafaFlowDbContext db, ICurrentUserAccesso
             db.RecoveryCases.Add(recoveryCase);
             await db.SaveChangesAsync(ct);
             return recoveryCase.Id;
-        }, ct);
+        }, ct, RealtimeTopics.Schedule);
 
         return new CancelResult(await GetAsync(id, ct), await engine.GetCaseDtoAsync(bid, caseId, ct));
     }
@@ -228,7 +228,7 @@ public sealed class AppointmentService(NafaFlowDbContext db, ICurrentUserAccesso
             }
             await db.SaveChangesAsync(ct);
             return true;
-        }, ct);
+        }, ct, RealtimeTopics.Schedule);
         return await GetAsync(id, ct);
     }
 }

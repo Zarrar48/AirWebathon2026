@@ -31,6 +31,11 @@ No public host has been provided, so **nothing is deployed yet**. The commands b
 
 - Windows Server 2019+ (or Windows 10/11) with the IIS role and **IIS Management Scripts and Tools**.
 - **.NET 10 ASP.NET Core Hosting Bundle** (installs the runtime and `AspNetCoreModuleV2`). Restart IIS after installing (`iisreset`).
+- IIS **WebSocket Protocol** feature (Server Manager: *Web Server > Application Development > WebSocket Protocol*; PowerShell:
+  `Install-WindowsFeature Web-WebSockets`, or `Enable-WindowsOptionalFeature -Online -FeatureName IIS-WebSockets` on Windows 10/11),
+  needed for live updates at `/hubs/live`. Without it the app still works: the browser silently falls back to long polling (one
+  held request per open workspace). `web.config` needs no WebSocket setting (the module is on by default once installed);
+  do not add `<webSocket enabled="false" />`.
 - SQL Server 2019+ reachable from the host (Express is fine for the demo). `sqlcmd` on the path.
 - A TLS certificate in `LocalMachine\My` for the public host name.
 - A build machine (can be the same) with .NET SDK 10, Node 20+ (for the frontend) and Git.
@@ -129,6 +134,12 @@ Invoke-RestMethod https://nafaflow.example.com/api/v1/health            # {"stat
 ./deployment/scripts/Smoke-Test.ps1 -BaseUrl https://nafaflow.example.com   # creates its own synthetic tenant
 ```
 
+Live updates (`/hubs/live`): an unauthenticated `Invoke-WebRequest -Method Post https://nafaflow.example.com/hubs/live/negotiate?negotiateVersion=1`
+must answer **401** (the hub exists and is protected; 404 means the package is older than the live-update change). To prove WebSockets
+end to end, run `deployment/scripts/realtime/Verify-Realtime.mjs` from a machine with Node 20+ against a non-production copy
+(it creates synthetic tenants); in the browser dev tools the `live` connection should show status 101 (WebSocket), not repeated
+long-poll requests.
+
 The smoke test registers a throwaway synthetic business; do not run it against a database holding real customer data. Check
 `manifest.json` (commit and hashes) against what you intended to ship. Open `/offer/<bad-token>` in a browser: the SPA must
 render its "link not found" state, not an IIS error page.
@@ -157,6 +168,8 @@ rollback because the Data Protection keys are unchanged.
 | Everyone is logged out after each recycle | `DataProtectionKeyPath` not writable or not set; fix ACL on the key folder |
 | Login works on HTTP but not on HTTPS (or the reverse) | `RequireSecureCookies` and bindings disagree; with a proxy set `KnownProxies` |
 | All requests 429 | rate limit by client address; behind a proxy without `KnownProxies` every user shares the proxy address |
+| Live updates work but every open workspace holds a long-poll request / no `101` in dev tools | the IIS **WebSocket Protocol** feature is not installed (prerequisites), or a proxy in front of IIS does not forward `Upgrade` headers |
+| `/hubs/live` answers 403 `Origin not allowed` | the page origin differs from the site host and `NafaFlow__PublicBaseUrl`; fix `PublicBaseUrl` or add `NafaFlow__Realtime__AllowedOrigins__0` |
 | SPA route returns IIS 404 | `web.config` was replaced by one without the `aspNetCore` handler; redeploy the package |
 | `409 ... schedule is busy` | tenant lock wait exceeded `NafaFlow__LockTimeoutMs` (10 s); retry, then look for a blocking session in SQL Server |
 

@@ -11,7 +11,8 @@ backend/src
   NafaFlow.Domain          pure rules, no packages: Statuses, SchedulingRules (working hours, overlap), RecoveryScoring, CancellationRisk
   NafaFlow.Application     DTOs, validation (ErrorBag, Validate.*), AppException family, service interfaces, options
   NafaFlow.Infrastructure  EF Core DbContext (scaffolded), services, RecoveryEngine, BusinessTransaction, DemoSeeder
-  NafaFlow.API             composition root: Program.cs, endpoint groups, auth/CSRF/rate limit/headers, Problem Details
+  NafaFlow.API             composition root: Program.cs, endpoint groups, auth/CSRF/rate limit/headers, Problem Details,
+                           Realtime/ (SignalR hub `LiveHub` and its `IRealtimeNotifier` implementation)
 ```
 
 Dependencies point inwards: Domain <- Application <- Infrastructure <- API. Endpoints contain no business rules; they bind a
@@ -33,8 +34,8 @@ IDs are `Guid.CreateVersion7()` (time-ordered). All timestamps are UTC `datetime
 ## Request pipeline (order matters)
 
 forwarded headers (only if `KnownProxies` set) -> exception handler -> status-code Problem Details -> HSTS (non-Development) ->
-security headers/CSP -> static files (`wwwroot`) -> rate limiter -> authentication -> authorization -> **antiforgery check on
-unsafe `/api` methods** -> endpoints -> `/api/{**path}` 404 Problem Details -> SPA fallback (`index.html`, GET/HEAD only).
+security headers/CSP -> static files (`wwwroot`) -> rate limiter -> **hub origin check (`/hubs/live` only)** -> authentication -> authorization -> **antiforgery check on
+unsafe `/api` methods** -> endpoints (`/api/v1/*` and the SignalR hub `/hubs/live`) -> `/api/{**path}` 404 Problem Details -> SPA fallback (`index.html`, GET/HEAD only).
 
 Authorization runs before the antiforgery check, so an anonymous or wrong-role caller sees 401/403 and an authenticated caller
 without a token sees 400.
@@ -210,6 +211,73 @@ reads do not modify rows, and that cancellation reason text never appears in a r
 | Predicting cancellation from confirmation status | not built | confirmation status does not exist in the data (see limits above) |
 | Reason categories / text mining of cancel reasons | deliberately not built | reasons are free text; no mining or categorisation is done, so insights use only counts by weekday, hour and service |
 
+## Live updates (SignalR)
+
+Open staff workspaces refresh without polling. When a mutation commits, the server pushes a content-free signal to every open
+workspace of **that business only**; the client then re-fetches through the normal authenticated API. The signal is not data.
+
+**Contract (what the frontend codes against)**
+
+| | |
+|---|---|
+| Endpoint | `/hubs/live` (same origin; ASP.NET Core SignalR, JSON protocol; transports WebSockets with automatic long-polling fallback, no SSE) |
+| Auth | the existing `nafaflow.auth` cookie, policy `Member` (owner and staff). Anonymous or forged cookie -> `401` on negotiate and on the upgrade |
+| Group | on connect the connection joins `business:{BusinessId}` taken from the validated principal (claim `bid`); client input is never read |
+| Server -> client | one method, `changed`, with the payload `{ "topic": "appointments" \| "recovery" \| "waitlist" \| "dashboard" \| "customers" \| "catalog" }`. No ids, names or customer data |
+| Client -> server | none (the hub has no callable methods) |
+
+JavaScript client: `new HubConnectionBuilder().withUrl('/hubs/live').withAutomaticReconnect().build()`, then
+`connection.on('changed', ({ topic }) => invalidate(topic))`. After a reconnect the client should invalidate everything once,
+because events during the gap are not replayed (the signal is a hint, the API is the source of truth).
+
+**Which mutation pushes which topics** (`Application/Realtime.cs`, `RealtimeTopics`)
+
+| Mutation | Topics |
+|---|---|
+| appointment create / cancel / complete / no-show; offer create; recovery close; public offer decline | `appointments`, `recovery`, `dashboard` |
+| public offer accept | `appointments`, `recovery`, `waitlist`, `dashboard` |
+| expired offers/cases persisted lazily on a read path | `recovery`, `dashboard` |
+| waitlist create / update / withdraw | `waitlist`, `recovery` |
+| customer create | `customers` |
+| customer update (names show in other lists) | `customers`, `appointments`, `waitlist`, `recovery` |
+| service / staff create; business update | `catalog` |
+| service / staff update (names, archiving revokes offers) | `catalog`, `appointments`, `waitlist`, `recovery` |
+
+Public offer accept/decline notify the owning business: the business id comes from the offer row, not from the (cookie-less) caller.
+
+**How it is built**
+
+- `IRealtimeNotifier` (Application) is implemented by `SignalRRealtimeNotifier` (API) over `IHubContext<LiveHub>`. Infrastructure services
+  only see the interface. `BusinessTransaction.RunAsync(..., ct, topics)` pushes **after `CommitAsync`**, i.e. after the transaction
+  and the `sp_getapplock` tenant lock are released; services without a tenant transaction (customer create/update, service/staff/
+  business create, waitlist create) push right after `SaveChanges`.
+- A failed push never fails or rolls back the request: the notifier catches everything, bounds the send to 3 s, ignores the request's
+  cancellation token (the data is already committed) and logs only the exception type, never a payload or message.
+  A rejected mutation (validation, 404, 409) or a rolled-back transaction pushes nothing.
+- Topics are validated against a fixed list; unknown topics are never sent.
+
+**Security**
+
+- The hub requires authorization and is rate limited per client address (`live` policy, default 600 requests/minute because long-polling
+  clients issue many requests; override with `NafaFlow__Realtime__RateLimitPerMinute`).
+- No wildcard CORS and no CORS middleware (same origin). The hub additionally refuses any browser `Origin` that is not the site's own host,
+  the host of `NafaFlow__PublicBaseUrl` (the Vite dev origin `http://localhost:5173` by default) or one listed in
+  `NafaFlow__Realtime__AllowedOrigins__n`, with `403` before authentication runs. Requests without an `Origin` header (non-browser clients)
+  still need the auth cookie. The cookie is `SameSite=Lax`, so it is not sent on cross-site WebSocket upgrades either.
+- CSRF is unchanged: the antiforgery check still guards every unsafe `/api` request. `POST /hubs/live/negotiate` is outside `/api`,
+  needs the auth cookie and changes no server data (it only allocates a connection), so it takes no `X-CSRF-TOKEN`. The hub has no
+  methods a forged request could invoke.
+- `CloseOnAuthenticationExpiration` is on: a connection ends when the 8 h auth cookie expires. The cookie is revalidated against the
+  database (active account, role) when a connection is **opened**, not continuously; an account deactivated mid-session keeps an idle
+  connection that can only receive content-free signals, and every re-fetch it triggers is rejected with 401.
+- Receive size is capped at 4 KB (clients only send the handshake and pings), detailed errors are off.
+
+**Operational limits.** Groups live in process memory: one instance per database (as already required for the key ring and rate
+limiter). Scaling out needs a backplane (not built). Under IIS the **WebSocket Protocol** feature must be installed, otherwise clients
+fall back to long polling (works, but one held request per open workspace); see `DEPLOYMENT.md`. The built-in CSP uses
+`connect-src 'self'`, which modern browsers apply to `ws:`/`wss:` on the same host; if a very old browser blocks it, add the site's
+`wss://` origin to `NafaFlow__ContentSecurityPolicy`.
+
 ## Configuration
 
 Environment variables use `__` as the section separator. Nothing here is a secret except the connection string (when it
@@ -223,6 +291,8 @@ carries a password) and the seed passwords: keep them in the host's environment,
 | `NafaFlow__OfferExpiryMinutes` | 15 | offer lifetime |
 | `NafaFlow__AuthRateLimitPerMinute` / `PublicRateLimitPerMinute` | 30 / 120 | rate limits per client address |
 | `NafaFlow__LockTimeoutMs` | 10000 | tenant lock wait |
+| `NafaFlow__Realtime__RateLimitPerMinute` | 600 | requests per minute and client address to `/hubs/live` (negotiate, upgrade, long-poll) |
+| `NafaFlow__Realtime__AllowedOrigins__0..n` | empty | extra full browser origins allowed to open the hub (never `*`); the site itself and `PublicBaseUrl` are always allowed |
 | `NafaFlow__RequireSecureCookies` | false | force `Secure` cookies (set true behind HTTPS) |
 | `NafaFlow__DataProtectionKeyPath` | `%LOCALAPPDATA%\NafaFlow\keys` | key ring directory (set explicitly under IIS) |
 | `NafaFlow__KnownProxies__0..n` | empty | trusted reverse-proxy addresses for forwarded headers |
@@ -238,6 +308,7 @@ dotnet run --project backend/src/NafaFlow.API --urls http://localhost:5080  # AP
 ./deployment/scripts/Verify-Edges.ps1 -StaffEmail <staff> -StaffPassword <pw>   # roles, tenancy, races, expiry
 ./deployment/scripts/Verify-Risk.ps1                                       # cancellation risk + patterns (needs sqlcmd for history fixtures)
 ./database/verification/Run-Verification.ps1 -Server '.\SQLEXPRESS'        # schema probes on a throwaway test database
+cd deployment/scripts/realtime; npm ci; node Verify-Realtime.mjs --base http://localhost:5080   # SignalR live updates (see below)
 ```
 
 `Verify-Risk.ps1` inserts its history rows with `sqlcmd` into its own freshly registered synthetic tenants only, refuses any database
@@ -271,7 +342,15 @@ contract identical (39 operations), `dotnet build` 0 warnings and 0 errors in De
   check.
 - Staff users cannot be created through the API (contract); they come from the demo seed.
 - Lazy expiry means an offer only changes state when something reads or writes the tenant; the public link and the dashboard
-  both trigger it, so users never see a stale state.
+  both trigger it, so users never see a stale state. When a read path persists such an expiry it also pushes a live update
+  (`recovery`, `dashboard`), so other open workspaces refresh once; the follow-up read finds nothing stale, so there is no loop.
+- **Live updates**: `deployment/scripts/realtime/Verify-Realtime.mjs` (Node, `@microsoft/signalr` 10.0.11, pinned and locked) asserts that
+  anonymous and forged-cookie connections get 401, a foreign `Origin` gets 403, a tenant A connection receives `changed` after a mutation
+  in A and nothing after a mutation in B, on both WebSockets and long polling, that the public offer accept reaches only the owning
+  business, that a staff user can connect, that payloads contain only `topic`, and that the hub rate limit answers 429. It creates
+  disposable tenants: run it against a development or test database only. Not verified: behaviour behind a real IIS site (the WebSocket
+  Protocol feature, ARR or a TLS-terminating proxy), because no IIS host was available; and a push failure injected in the notifier
+  (covered by code, not by a test).
 - `recoveredBookingValue` is an estimate of booked value. No payments exist in this product.
 - Multi-instance hosting is safe for correctness (the lock is in the database) but the Data Protection key ring and the rate
   limiter's counters are per machine; use one instance, or a shared key path, for the demo.
