@@ -23,6 +23,8 @@ KNOWN_BODYLESS_POSTS = {
     ("POST", "/api/v1/public/offers/{token}/accept"),
     ("POST", "/api/v1/public/offers/{token}/decline"),
     ("POST", "/api/v1/waitlist/{id}/withdraw"),
+    # multipart body read by hand (size ceiling, nosniff-safe errors); the contract declares it, the generator cannot see it
+    ("PUT", "/api/v1/business/logo"),
 }
 
 

@@ -161,6 +161,8 @@ var api = app.MapGroup("/api/v1");
 api.MapAuth();
 api.MapTenant();
 api.MapPublic();
+api.MapBusinessLogo();
+api.MapPublicLogo();
 app.MapNafaFlowRealtime();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();

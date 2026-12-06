@@ -10,6 +10,7 @@ authority**. EF Core is generated from the live database (database-first) and EF
 | `database/schema/000_create_database.sql` | creates the database only if it does not exist (`$(DbName)`), never drops anything |
 | `database/schema/001_create.sql` | tables, defaults, primary keys, check constraints, `rowversion` columns |
 | `database/schema/002_constraints_indexes.sql` | tenant unique keys, composite foreign keys, the circular Appointments/RecoveryCases FK, indexes |
+| `database/schema/003_business_logo.sql` | `dbo.BusinessLogos` (one logo per business: type, bytes <= 512 KB, SHA-256), forward-only |
 | `database/Apply-Database.ps1` | ordered, idempotent runner; records each script in `dbo.SchemaVersions` and skips applied ones |
 | `database/verification/*.sql`, `Run-Verification.ps1` | schema assertions and negative probes on a throwaway `NafaFlow_Test_<runId>` database |
 | `database/seeds/README.md` | demo data is created by the API seeder, not SQL |
@@ -53,6 +54,7 @@ erDiagram
 | `WaitlistEntries` | availability window, `PreferredStaffId`, `ConsentToContact`, `Priority` normal/high, `Status` waiting/booked/withdrawn, `RowVersion` |
 | `RecoveryCases` | one per cancelled appointment: `Status` open/offered/recovered/expired/closed, `ReplacementAppointmentId`, `CloseReasonCode`, `RowVersion` |
 | `RecoveryOffers` | `TokenHash binary(32)` (SHA-256 of the link token, the token itself is never stored), `Score`, `Status`, `ExpiresAtUtc`, `RowVersion` |
+| `BusinessLogos` | `BusinessId` is the primary key and a non-cascading FK to `Businesses`; `ContentType` limited to `image/png`, `image/jpeg`, `image/webp`; `Data varbinary(max)` with `DATALENGTH` 1..524288; `Sha256 binary(32)` must equal `HASHBYTES('SHA2_256', Data)`; `UpdatedAtUtc` UTC. See the logo section of `BACKEND.md` |
 | `SchemaVersions` | applied scripts |
 
 All primary keys are `uniqueidentifier` (default `NEWSEQUENTIALID()`; the API supplies version 7 GUIDs). All times are

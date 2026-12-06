@@ -43,7 +43,7 @@ public sealed class PublicOfferService(NafaFlowDbContext db, BusinessTransaction
         var view = await ViewAsync(hash, found.BusinessId, ct);
         ThrowForTerminal(view.Status);
         return new PublicOfferDto(view.BusinessName, view.ServiceName, view.StaffName, view.Start, view.End, view.ExpiresAt,
-            view.Price, "PKR", view.Status);
+            view.Price, "PKR", view.Status, await db.HasLogoAsync(found.BusinessId, ct));
     }
 
     public async Task<PublicDecisionDto> AcceptAsync(string token, CancellationToken ct)

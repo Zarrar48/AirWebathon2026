@@ -5,7 +5,8 @@ namespace NafaFlow.Application;
 
 public sealed record PageResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 
-public sealed record BusinessDto(Guid Id, string Name, string TimeZone, string Currency);
+// LogoVersion: short content hash of the business logo for cache busting, null when there is no logo
+public sealed record BusinessDto(Guid Id, string Name, string TimeZone, string Currency, string? LogoVersion = null);
 public sealed record SessionUserDto(Guid Id, string Name, string Email, string Role);
 public sealed record SessionDto(SessionUserDto User, BusinessDto Business);
 
@@ -63,7 +64,7 @@ public sealed record OfferCreatedDto(OfferSummaryDto Offer, string OfferUrl, Cas
 public sealed record PublicOfferDto(
     string BusinessName, string ServiceName, string StaffName,
     DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, DateTimeOffset ExpiresAtUtc,
-    decimal Price, string Currency, string Status);
+    decimal Price, string Currency, string Status, bool HasLogo = false);
 
 public sealed record PublicDecisionDto(
     string Status, Guid? AppointmentId, string BusinessName, string ServiceName, DateTimeOffset StartAtUtc);

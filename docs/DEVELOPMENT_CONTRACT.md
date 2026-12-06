@@ -47,11 +47,14 @@ Environment (never commit secrets): `ASPNETCORE_ENVIRONMENT`, `ASPNETCORE_URLS`,
 17. Unknown `/api/*` routes return Problem Details 404 (never the SPA shell). Problem `instance` for offer routes is redacted to `/api/v1/public/offers/{token}`.
 18. **Cancellation risk** (`GET /appointments/risk`, `GET /insights/cancellation-patterns`; owner and staff, read-only, tenant-scoped): `fromUtc` and `toUtc` are both required on the risk list (same 90-day window rule as the dashboard); only confirmed appointments that have not started are returned, so a past window is an empty 200. `risk.state` is `scored` or `notEnoughHistory`; `score` and `level` are null for `notEnoughHistory` (never a fabricated number). The score is deterministic and rule-based, not AI/ML; formula, inputs and limits are in `docs/BACKEND.md`. There is no customer-confirmation signal in the data, so none is used. The patterns endpoint covers the last 365 days and never reads cancellation reason text.
 
+19. **Business logo** (`PUT/GET/DELETE /business/logo`, `GET /public/offers/{token}/logo`): PNG, JPEG or WebP only, recognised from the file bytes (never the client Content-Type or file name), at most 524288 bytes (413 larger, 415 other type or not `multipart/form-data`, 400 empty or missing `file` part). Owner writes (staff 403), owner and staff read their own business's logo, the public offer page reads the offering business's logo through the token (same 404/409/410/429 rules as `getPublicOffer`). `Business.logoVersion` (nullable content hash) and `PublicOffer.hasLogo` are additive fields. Details in `docs/BACKEND.md`.
+
 ## Response headers
-All `/api/*` responses: `Cache-Control: no-store`. All responses: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, CSP (`default-src 'self'`, no external hosts).
+All `/api/*` responses: `Cache-Control: no-store`. All responses: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, CSP (`default-src 'self'`, no external hosts). The logo image responses (`getBusinessLogo`, `getPublicOfferLogo`) set their own `Cache-Control` (see rule 19 and `docs/BACKEND.md`); everything else under `/api/*` stays `no-store`.
 
 ## Change log
 | Version | Change |
 |---|---|
 | 1.0.0 | Initial contract, 37 operations. |
 | 1.1.0 | Additive: `listAppointmentRisk` (`GET /appointments/risk`) and `getCancellationPatterns` (`GET /insights/cancellation-patterns`), 39 operations. No existing operation changed. |
+| 1.2.0 | Additive: `uploadBusinessLogo`, `getBusinessLogo`, `deleteBusinessLogo` (`/business/logo`) and `getPublicOfferLogo` (`/public/offers/{token}/logo`); `Business.logoVersion` and `PublicOffer.hasLogo` fields; logo responses override `Cache-Control` as described in `BACKEND.md`. 43 operations. |

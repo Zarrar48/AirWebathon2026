@@ -278,6 +278,74 @@ fall back to long polling (works, but one held request per open workspace); see 
 `connect-src 'self'`, which modern browsers apply to `ws:`/`wss:` on the same host; if a very old browser blocks it, add the site's
 `wss://` origin to `NafaFlow__ContentSecurityPolicy`.
 
+## Business logo
+
+A business owner can upload, replace and remove the business logo; owner and staff see it in the workspace and customers see it on
+the public offer page. Everything a logo needs is in four layers: `Domain/LogoImage.cs` (magic-byte detection, 512 KB limit),
+`Application/BusinessLogo.cs` (`IBusinessLogoService`, 413/415 exceptions, `logoVersion`), `Infrastructure/Services/BusinessLogoService.cs`
+and `API/Endpoints/LogoEndpoints.cs`. Schema: `database/schema/003_business_logo.sql` (`dbo.BusinessLogos`).
+
+| Operation | Who | Result |
+|---|---|---|
+| `PUT /api/v1/business/logo` (`uploadBusinessLogo`) | owner; staff get 403 | `multipart/form-data`, exactly one file part named `file`, `X-CSRF-TOKEN` like every unsafe call. 200 with the `Business` (new `logoVersion`) |
+| `GET /api/v1/business/logo` (`getBusinessLogo`) | owner or staff of that business | the image bytes, 404 when there is none |
+| `DELETE /api/v1/business/logo` (`deleteBusinessLogo`) | owner | 204, idempotent |
+| `GET /api/v1/public/offers/{token}/logo` (`getPublicOfferLogo`) | anyone holding a valid offer token | the offering business's logo, 404 when it has none |
+
+`Business.logoVersion` (also inside `GET /auth/me` and the login/register sessions) is the first 16 hex characters of the logo's SHA-256, or
+`null`; use it as `?v=` on the image URL to bust caches (the server ignores the parameter). `PublicOffer.hasLogo` tells the offer page
+whether to request the image at all.
+
+**Limits and error codes.** PNG, JPEG and WebP only, at most 524288 bytes (512 KB). 413 when larger (also when the request is larger than
+the file plus 16 KB of multipart framing, rejected before it is parsed), 415 when the bytes are not one of the three types or the request is
+not `multipart/form-data`, 400 for an empty body, an empty file part, a missing `file` part, any other part name or a malformed
+multipart body, 401 anonymous, 403 staff on write. A rejected upload never changes the stored logo.
+Behind IIS the request filter in `deployment/config/web.config` (`maxAllowedContentLength="1048576"`, 1 MB) applies first: a body over 1 MB is
+answered by IIS itself (404.13, not Problem Details); anything between 528 KB and 1 MB reaches the API and gets the 413 above. PUT and DELETE
+must not be intercepted by the IIS WebDAV module (`PUT /business` already depends on this).
+
+**Why it is built this way.**
+
+- *No SVG, no GIF.* SVG is XML that can carry `<script>` and event handlers; a logo served from our own origin would run it. Only raster
+  formats are accepted, and the same three types are the only values the database `CHECK` allows.
+- *Magic bytes, never the client's word.* The type is decided from the file's own bytes (PNG signature + `IHDR`, JPEG `FF D8 FF`, RIFF/`WEBP`
+  + `VP8 `/`VP8L`/`VP8X`). The file name and the part's `Content-Type` are ignored, so a script renamed to `logo.png` is a 415, and a JPEG
+  uploaded as `evil.svg` is stored and served as `image/jpeg`.
+- *Safe delivery.* Every logo response carries the server-detected `Content-Type`, `X-Content-Type-Options: nosniff` and
+  `Content-Disposition: inline; filename=logo`, so the browser cannot reinterpret it as HTML or script. The CSP (`img-src 'self' data:`) already
+  allows same-origin images.
+- *Stored in SQL Server, not on disk.* One `varbinary(max)` row per business keeps the logo inside the database backup/restore and the same
+  tenant model; there is no upload folder to secure, no path to traverse and no file left behind after a restore. 512 KB at one row per business is
+  small. The table's `CHECK` constraints (type, `DATALENGTH <= 524288`, `Sha256 = HASHBYTES('SHA2_256', Data)`) back up the API checks; the
+  logo bytes are only read for the image endpoints, never for `GET /business` (that query reads the 32-byte hash only).
+- *Tenant scope.* The owner/staff routes take the business from the validated principal; the public route takes it from the offer token's
+  business and never returns an id. `BusinessId` is the table's primary key, so there is at most one logo per business and no way to address
+  another business's row.
+
+**Caching.** Owner/staff `GET`: `Cache-Control: private, max-age=0, must-revalidate`, a strong `ETag` (`"<sha256 hex>"`) and `304` for a matching
+`If-None-Match` (`*`, weak prefixes and lists tolerated). Public `GET`: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, same
+`nosniff`/inline headers and an `ETag`, no 304 (the offer page is never cached).
+
+**Public route rules.** Same as `getPublicOffer`: unknown or malformed token 404, revoked offer 409, expired offer 410 (lazy expiry is
+applied first), pending/accepted/declined are served; the `public` rate limit (120/min per client address) applies. The logo route never
+mutates offer state.
+
+**Concurrency.** No tenant `sp_getapplock`: renaming the business does not use it either and the logo is independent of the schedule. The upsert
+is `UPDATE`, then `INSERT` when no row was updated; two concurrent first uploads race on the primary key and the loser retries once as an
+update (a second collision would be a 409). Last writer wins.
+
+**Verification.** `database/verification/002_verify_business_logo.sql` (run by `Run-Verification.ps1` after the base schema checks) asserts the
+table shape and runs rolled-back negative probes (oversized, empty, SVG/GIF/HTML/empty/unknown content types, mismatched hash, orphan
+business, duplicate row, delete of a business that has a logo; each must fail with the expected error number and constraint name).
+`deployment/scripts/Verify-Logo.ps1` drives the HTTP behaviour with synthetic images generated in the script: owner upload of PNG/WebP/JPEG,
+byte-identical download, headers, ETag/304, staff 403 on write and 200 on read, tenant isolation, 413/415/400 cases (600 KB, 512 KB + 1,
+SVG, text bytes named `.png`, GIF, truncated WebP, empty body, empty and misnamed part, JSON body), replace, delete, the public offer logo
+(hasLogo, headers, 404/409/410, rate limit).
+
+**Not built.** No pixel-dimension limit and no re-encoding (a 512 KB PNG can still declare very large dimensions; browsers cap decoding
+but a server-side image library would be the next step), no EXIF stripping, no malware scan, no crop/resize, no cache purge on other
+servers, and no live-update push when the logo changes (other open workspaces see it after a reload or the next `/auth/me`).
+
 ## Configuration
 
 Environment variables use `__` as the section separator. Nothing here is a secret except the connection string (when it
@@ -307,6 +375,7 @@ dotnet run --project backend/src/NafaFlow.API --urls http://localhost:5080  # AP
 ./deployment/scripts/Smoke-Test.ps1                                        # register -> cancel -> recover -> dashboard (40 checks)
 ./deployment/scripts/Verify-Edges.ps1 -StaffEmail <staff> -StaffPassword <pw>   # roles, tenancy, races, expiry
 ./deployment/scripts/Verify-Risk.ps1                                       # cancellation risk + patterns (needs sqlcmd for history fixtures)
+./deployment/scripts/Verify-Logo.ps1 -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # business logo (demo owner + staff of one business)
 ./database/verification/Run-Verification.ps1 -Server '.\SQLEXPRESS'        # schema probes on a throwaway test database
 cd deployment/scripts/realtime; npm ci; node Verify-Realtime.mjs --base http://localhost:5080   # SignalR live updates (see below)
 ```

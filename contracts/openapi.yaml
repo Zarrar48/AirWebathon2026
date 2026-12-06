@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: NafaFlow API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.1 (backend-owned).
     All paths are under `/api/v1`. JSON is camelCase; date-times are ISO-8601 UTC with `Z`; money is PKR `decimal(18,2)`.
@@ -106,6 +106,66 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BusinessIn' } } } }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Business' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /business/logo:
+    get:
+      tags: [Business]
+      operationId: getBusinessLogo
+      summary: The business logo image (owner and staff of that business). 404 when there is none.
+      description: |
+        Streams the stored bytes with the type detected by the server (image/png, image/jpeg or image/webp). Send `If-None-Match`
+        with the last `ETag` to receive 304. Append `?v=<Business.logoVersion>` to the URL to bust browser caches; the server ignores it.
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: The logo
+          headers:
+            ETag: { schema: { type: string }, description: Strong validator (SHA-256 of the image) }
+            Cache-Control: { schema: { type: string }, description: 'private, max-age=0, must-revalidate' }
+            X-Content-Type-Options: { schema: { type: string, enum: [nosniff] } }
+            Content-Disposition: { schema: { type: string, example: 'inline; filename=logo' } }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '304': { description: Not modified (If-None-Match matched the ETag) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Business]
+      operationId: uploadBusinessLogo
+      summary: Upload or replace the logo (owner only)
+      description: |
+        `multipart/form-data` with exactly one file part named `file`. PNG, JPEG and WebP only, recognised from the file's own
+        bytes (magic numbers); the client's Content-Type and file name are ignored. SVG, GIF and everything else are 415 because
+        SVG can carry scripts. At most 524288 bytes (512 KB), larger is 413. A missing or empty `file` part or an empty body is 400.
+        Returns the Business with its new `logoVersion`.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: PNG, JPEG or WebP image of at most 524288 bytes }
+      responses:
+        '200': { description: Stored, content: { application/json: { schema: { $ref: '#/components/schemas/Business' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Business]
+      operationId: deleteBusinessLogo
+      summary: Remove the logo (owner only, idempotent)
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      responses:
+        '204': { description: Removed, or there was no logo }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -459,6 +519,30 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /public/offers/{token}/logo:
+    get:
+      tags: [Public]
+      operationId: getPublicOfferLogo
+      summary: Logo of the business that made the offer (404 when it has none). Never cached.
+      description: Same token rules as getPublicOffer (pending, accepted or declined offers; 404 unknown, 409 revoked, 410 expired) and the same rate limit. The business id is never exposed.
+      parameters: [{ $ref: '#/components/parameters/Token' }]
+      responses:
+        '200':
+          description: The logo
+          headers:
+            ETag: { schema: { type: string }, description: Strong validator (SHA-256 of the image) }
+            Cache-Control: { schema: { type: string }, description: no-store }
+            X-Content-Type-Options: { schema: { type: string, enum: [nosniff] } }
+            Content-Disposition: { schema: { type: string, example: 'inline; filename=logo' } }
+            Referrer-Policy: { schema: { type: string, enum: [no-referrer] } }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /public/offers/{token}/accept:
     post:
       tags: [Public]
@@ -534,6 +618,8 @@ components:
     NotFound: { description: Not found (also for resources outside the tenant), content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     Conflict: { description: State or scheduling conflict, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     Gone: { description: Offer expired, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    PayloadTooLarge: { description: Logo larger than 524288 bytes, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    UnsupportedMediaType: { description: Not a PNG, JPEG or WebP image (decided from the bytes) or not multipart/form-data, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     RateLimited: { description: Too many requests, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     ServiceUnavailable: { description: Database not ready, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   schemas:
@@ -571,6 +657,7 @@ components:
         name: { type: string }
         timeZone: { type: string, example: Asia/Karachi }
         currency: { $ref: '#/components/schemas/Currency' }
+        logoVersion: { type: string, nullable: true, pattern: '^[0-9a-f]{16}$', description: Short content hash of the logo for cache busting; null when the business has no logo }
     BusinessIn:
       type: object
       required: [name]
@@ -765,9 +852,10 @@ components:
       properties: { reason: { type: string, minLength: 1, maxLength: 500 } }
     PublicOffer:
       type: object
-      required: [businessName, serviceName, staffName, startAtUtc, endAtUtc, expiresAtUtc, price, currency, status]
+      required: [businessName, serviceName, staffName, startAtUtc, endAtUtc, expiresAtUtc, price, currency, status, hasLogo]
       properties:
         businessName: { type: string }
+        hasLogo: { type: boolean, description: 'True when GET /public/offers/{token}/logo returns an image' }
         serviceName: { type: string }
         staffName: { type: string }
         startAtUtc: { type: string, format: date-time }

@@ -13,7 +13,7 @@ public sealed class BusinessService(NafaFlowDbContext db, ICurrentUserAccessor c
         var principal = current.Require();
         var b = await db.Businesses.AsNoTracking().FirstOrDefaultAsync(x => x.Id == principal.BusinessId, ct)
             ?? throw new NotFoundException("Business not found.");
-        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency);
+        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency, await db.LogoVersionAsync(b.Id, ct));
     }
 
     public async Task<BusinessDto> UpdateAsync(BusinessIn input, CancellationToken ct)
@@ -30,7 +30,7 @@ public sealed class BusinessService(NafaFlowDbContext db, ICurrentUserAccessor c
         b.UpdatedAtUtc = Validate.ToUtcSeconds(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         await notifier.NotifyChangedAsync(principal.BusinessId, RealtimeTopics.CatalogCreated, CancellationToken.None);
-        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency);
+        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency, await db.LogoVersionAsync(b.Id, ct));
     }
 }
 
