@@ -80,3 +80,15 @@ export interface ProblemDetails {
   type?: string; title?: string; status?: number; detail?: string; instance?: string
   traceId?: string; errors?: Record<string, string[]>
 }
+
+// ---- Customer portal (contract 1.1) ----
+export interface PortalInviteCreated { inviteUrl: string; expiresAtUtc: string }
+export interface PortalInvite { businessName: string; customerFirstName: string; requiresEmail: boolean; expiresAtUtc: string }
+export interface PortalBusiness { id: string; name: string; customerFirstName: string }
+export interface PortalSession { email: string; businesses: PortalBusiness[] }
+export interface PortalAppointment {
+  id: string; businessName: string; serviceName: string; staffFirstName: string
+  startAtUtc: string; endAtUtc: string; price: number; currency: 'PKR'
+  status: AppointmentStatus; canCancel: boolean
+}
+export type PortalScope = 'upcoming' | 'past'

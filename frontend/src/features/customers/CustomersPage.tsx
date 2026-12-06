@@ -12,6 +12,7 @@ import { useCustomers, useSaveCustomer } from '@/services/queries'
 import { customerSchema, normalizePhone, type CustomerForm } from '@/schemas/catalog'
 import { applyServerErrors } from '@/utils/forms'
 import { useDebounced, useDocumentTitle } from '@/hooks'
+import { PortalInviteDialog } from '@/features/portal/PortalInviteDialog'
 import type { Customer } from '@/types/api'
 
 function CustomerDialog({ customer, open, onOpenChange }: { customer: Customer | null; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -51,12 +52,13 @@ export default function CustomersPage() {
   const [editing, setEditing] = useState<Customer | null>(null)
   const [open, setOpen] = useState(false)
   const openDialog = (c: Customer | null) => { setEditing(c); setOpen(true) }
+  const [inviting, setInviting] = useState<Customer | null>(null)
 
   const columns: Column<Customer>[] = [
     { key: 'name', header: 'Name', primary: true, cell: (c) => <span className="font-semibold">{c.name}</span> },
     { key: 'phone', header: 'Phone', cell: (c) => c.phone ?? <span className="text-muted">Not provided</span> },
     { key: 'email', header: 'Email', cell: (c) => c.email ?? <span className="text-muted">Not provided</span> },
-    { key: 'actions', header: 'Actions', actions: true, className: 'text-right', cell: (c) => <Button size="sm" variant="secondary" icon="edit" onClick={() => openDialog(c)} aria-label={`Edit ${c.name}`}>Edit</Button> },
+    { key: 'actions', header: 'Actions', actions: true, className: 'text-right', cell: (c) => <span className="inline-flex gap-2"><Button size="sm" variant="secondary" icon="edit" onClick={() => openDialog(c)} aria-label={`Edit ${c.name}`}>Edit</Button><Button size="sm" variant="secondary" icon="copy" onClick={() => setInviting(c)} aria-label={`Create portal invite for ${c.name}`} data-testid="portal-invite-open">Portal invite</Button></span> },
   ]
   return (
     <>
@@ -71,6 +73,7 @@ export default function CustomersPage() {
         </>
       )}
       {open ? <CustomerDialog key={editing?.id ?? 'new'} customer={editing} open={open} onOpenChange={setOpen} /> : null}
+      {inviting ? <PortalInviteDialog key={inviting.id} customer={inviting} open onOpenChange={(o) => { if (!o) setInviting(null) }} /> : null}
     </>
   )
 }

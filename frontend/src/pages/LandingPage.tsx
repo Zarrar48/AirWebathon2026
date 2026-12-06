@@ -320,7 +320,7 @@ export default function LandingPage() {
         <div className="container-nf grid gap-8 py-10 sm:grid-cols-[1.4fr_1fr_1fr]">
           <div><Logo variant="horizontal" dark className="h-8" /><p className="mt-4 max-w-xs text-sm text-accent/80">Intelligent appointment and revenue recovery for independent salons, spas and studios.</p></div>
           <div className="text-sm"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent/70">Product</p><ul className="mt-3 flex flex-col gap-2 text-accent">{navLinks.slice(0, 4).map((l) => <li key={l.href}><a href={l.href} className="underline-offset-4 hover:underline">{l.label}</a></li>)}</ul></div>
-          <div className="text-sm"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent/70">Account</p><ul className="mt-3 flex flex-col gap-2 text-accent"><li><Link to="/login" className="underline-offset-4 hover:underline">Log in</Link></li><li><Link to="/register" className="underline-offset-4 hover:underline">Create account</Link></li></ul></div>
+          <div className="text-sm"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent/70">Account</p><ul className="mt-3 flex flex-col gap-2 text-accent"><li><Link to="/login" className="underline-offset-4 hover:underline">Log in</Link></li><li><Link to="/register" className="underline-offset-4 hover:underline">Create account</Link></li><li><Link to="/portal/login" className="underline-offset-4 hover:underline">For customers</Link></li></ul></div>
         </div>
         <div className="border-t border-porcelain/15"><p className="container-nf py-4 text-xs text-accent/70">Demo build for Air Webathon &rsquo;26. All demo data is synthetic.</p></div>
       </footer>

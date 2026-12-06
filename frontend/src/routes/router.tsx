@@ -23,6 +23,10 @@ export const router = createBrowserRouter([
     ],
   },
   { path: '/offer/:token', ...page(() => import('@/features/public-offer/OfferPage')) },
+  // Customer portal: separate session from the business workspace
+  { path: '/portal', ...page(() => import('@/features/portal/PortalHomePage')) },
+  { path: '/portal/login', ...page(() => import('@/features/portal/PortalLoginPage')) },
+  { path: '/portal/invite/:token', ...page(() => import('@/features/portal/PortalInvitePage')) },
   {
     path: '/app',
     element: <RequireAuth />,

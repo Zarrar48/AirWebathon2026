@@ -112,6 +112,16 @@ PNGs in `public/icons` (192, 512, maskable 512, Apple 180, favicon 32) are raste
 - Public offer (`/offer/:token`) and auth routes do not trigger the global 401 handler.
 - Mutations are never retried automatically. Unknown API routes return Problem 404 and render as an error state, not as the SPA.
 
+### Customer portal (contract 1.1)
+
+Routes: `/portal/invite/:token` (choose a password), `/portal/login`, `/portal` (own upcoming and past appointments, cancel with a required reason). Code lives in `src/features/portal/` and `src/services/portal.ts`; DTOs are at the end of `src/types/api.ts`.
+
+- Business side: **Customers** has a "Portal invite" action. It creates a single-use link (valid 72 hours) and shows it once with a Copy button. The wording is "Invite link ready": NafaFlow sends nothing, the business shares the link itself.
+- The portal has its own cookie (`nafaflow.portal`, path `/api/v1/portal`) and its own CSRF token from `GET /portal/auth/csrf`, kept in memory and reset after accept, login and logout. It never uses the staff client, so a customer session cannot reach `/app` and a staff session is ignored on `/portal`.
+- `/portal` redirects to `/portal/login` without a session (UX only, the API enforces it). Portal pages are `noindex`. The invite token is dropped from history once it is used (`replace` navigation) and is never stored.
+- Customers see business, service, staff first name, time (PKT), price and status only. Cancelling asks for a reason; the owner sees it as "Cancelled by customer: ...".
+- Not built: password reset, email verification, unlinking, mock-mode (MSW) handlers for the portal. Verified against the real API only.
+
 ## 7. Security and privacy
 
 No tokens in `localStorage` or `sessionStorage`. Offer URL and customer data are not cached by the service worker (it never touches `/api` or `/offer`). Offer page is `noindex`. Redirect targets after login are restricted to `/app...`. No third-party scripts, fonts or analytics. Production build refuses mock mode and contains no MSW code.
