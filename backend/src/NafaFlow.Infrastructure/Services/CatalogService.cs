@@ -6,14 +6,14 @@ using NafaFlow.Infrastructure.Persistence.Generated;
 
 namespace NafaFlow.Infrastructure.Services;
 
-public sealed class BusinessService(NafaFlowDbContext db, ICurrentUserAccessor current, TimeProvider clock) : IBusinessService
+public sealed class BusinessService(NafaFlowDbContext db, ICurrentUserAccessor current, TimeProvider clock, IRealtimeNotifier notifier) : IBusinessService
 {
     public async Task<BusinessDto> GetAsync(CancellationToken ct)
     {
         var principal = current.Require();
         var b = await db.Businesses.AsNoTracking().FirstOrDefaultAsync(x => x.Id == principal.BusinessId, ct)
             ?? throw new NotFoundException("Business not found.");
-        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency);
+        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency, await db.LogoVersionAsync(b.Id, ct));
     }
 
     public async Task<BusinessDto> UpdateAsync(BusinessIn input, CancellationToken ct)
@@ -29,13 +29,14 @@ public sealed class BusinessService(NafaFlowDbContext db, ICurrentUserAccessor c
         b.Name = name;
         b.UpdatedAtUtc = Validate.ToUtcSeconds(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
-        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency);
+        await notifier.NotifyChangedAsync(principal.BusinessId, RealtimeTopics.CatalogCreated, CancellationToken.None);
+        return new BusinessDto(b.Id, b.Name, b.TimeZone, b.Currency, await db.LogoVersionAsync(b.Id, ct));
     }
 }
 
 // Services and staff. Archiving (IsActive=false) is blocked by future confirmed work and revokes affected offers.
 public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor current, BusinessTransaction transaction,
-    RecoveryEngine engine, TimeProvider clock) : ICatalogService
+    RecoveryEngine engine, TimeProvider clock, IRealtimeNotifier notifier) : ICatalogService
 {
     public async Task<PageResult<ServiceDto>> ListServicesAsync(string? q, bool? active, int? page, int? pageSize, CancellationToken ct)
     {
@@ -64,6 +65,7 @@ public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor cu
         };
         db.Services.Add(entity);
         await db.SaveChangesAsync(ct);
+        await notifier.NotifyChangedAsync(principal.BusinessId, RealtimeTopics.CatalogCreated, CancellationToken.None);
         return ToDto(entity);
     }
 
@@ -91,7 +93,7 @@ public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor cu
             entity.UpdatedAtUtc = now;
             await db.SaveChangesAsync(ct);
             return ToDto(entity);
-        }, ct);
+        }, ct, RealtimeTopics.CatalogUpdated);
     }
 
     public async Task<PageResult<StaffDto>> ListStaffAsync(string? q, bool? active, int? page, int? pageSize, CancellationToken ct)
@@ -121,6 +123,7 @@ public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor cu
         };
         db.StaffMembers.Add(entity);
         await db.SaveChangesAsync(ct);
+        await notifier.NotifyChangedAsync(principal.BusinessId, RealtimeTopics.CatalogCreated, CancellationToken.None);
         return new StaffDto(entity.Id, entity.Name, entity.IsActive);
     }
 
@@ -147,7 +150,7 @@ public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor cu
             entity.Name = name; entity.IsActive = isActive; entity.UpdatedAtUtc = now;
             await db.SaveChangesAsync(ct);
             return new StaffDto(entity.Id, entity.Name, entity.IsActive);
-        }, ct);
+        }, ct, RealtimeTopics.CatalogUpdated);
     }
 
     private static (string Name, int Duration, decimal Price, bool IsActive) ValidateService(ServiceIn input)
@@ -175,7 +178,7 @@ public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor cu
     private static ServiceDto ToDto(Service s) => new(s.Id, s.Name, s.DurationMinutes, s.Price, s.IsActive);
 }
 
-public sealed class CustomerService(NafaFlowDbContext db, ICurrentUserAccessor current, TimeProvider clock) : ICustomerService
+public sealed class CustomerService(NafaFlowDbContext db, ICurrentUserAccessor current, TimeProvider clock, IRealtimeNotifier notifier) : ICustomerService
 {
     public async Task<PageResult<CustomerDto>> ListAsync(string? q, int? page, int? pageSize, CancellationToken ct)
     {
@@ -204,6 +207,7 @@ public sealed class CustomerService(NafaFlowDbContext db, ICurrentUserAccessor c
         };
         db.Customers.Add(entity);
         await db.SaveChangesAsync(ct);
+        await notifier.NotifyChangedAsync(bid, RealtimeTopics.CustomerCreated, CancellationToken.None);
         return new CustomerDto(entity.Id, entity.Name, entity.Email, entity.Phone);
     }
 
@@ -216,6 +220,7 @@ public sealed class CustomerService(NafaFlowDbContext db, ICurrentUserAccessor c
         entity.Name = name; entity.Email = email; entity.Phone = phone;
         entity.UpdatedAtUtc = Validate.ToUtcSeconds(clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
+        await notifier.NotifyChangedAsync(bid, RealtimeTopics.CustomerUpdated, CancellationToken.None);
         return new CustomerDto(entity.Id, entity.Name, entity.Email, entity.Phone);
     }
 

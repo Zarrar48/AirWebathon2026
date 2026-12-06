@@ -85,7 +85,7 @@ public sealed class RecoveryEngine(NafaFlowDbContext db, BusinessTransaction tra
         {
             await NormalizeAsync(businessId, ct);
             return true;
-        }, ct);
+        }, ct, RealtimeTopics.Expiry);
     }
 
     // Mutation paths (lock held): expire elapsed offers, reopen/expire cases, never leave stale statuses.

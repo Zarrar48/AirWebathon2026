@@ -58,5 +58,5 @@ public sealed class AppointmentCancellation(NafaFlowDbContext db, BusinessTransa
             db.RecoveryCases.Add(recoveryCase);
             await db.SaveChangesAsync(ct);
             return recoveryCase.Id;
-        }, ct);
+        }, ct, RealtimeTopics.Schedule);
 }

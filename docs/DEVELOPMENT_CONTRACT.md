@@ -1,6 +1,6 @@
-# NafaFlow Development Contract v1.1 (backend-owned)
+# NafaFlow Development Contract v1.3 (backend-owned)
 
-Authoritative machine-readable contract: [`contracts/openapi.yaml`](../contracts/openapi.yaml) (OpenAPI 3.0.3, 46 operations, base `/api/v1`).
+Authoritative machine-readable contract: [`contracts/openapi.yaml`](../contracts/openapi.yaml) (OpenAPI 3.0.3, 52 operations, base `/api/v1`).
 The shared prompt contract is the baseline; this file records where the implementation made a choice the prompt left open.
 Any change needs a version bump here and in `openapi.yaml`, and agreement recorded by the QA/integration owner.
 
@@ -46,6 +46,9 @@ Environment (never commit secrets): `ASPNETCORE_ENVIRONMENT`, `ASPNETCORE_URLS`,
 15. **Lock timeout** (`sp_getapplock` negative result) -> 409 "schedule is busy, retry". Mutations are never retried automatically.
 16. **Dashboard** window `[fromUtc, toUtc)`, max 90 days, both required (400 otherwise); formulas are in `docs/BACKEND.md`. `recoveredBookingValue` is estimated booked value, not payment.
 17. Unknown `/api/*` routes return Problem Details 404 (never the SPA shell). Problem `instance` for offer routes is redacted to `/api/v1/public/offers/{token}`.
+18. **Cancellation risk** (`GET /appointments/risk`, `GET /insights/cancellation-patterns`; owner and staff, read-only, tenant-scoped): `fromUtc` and `toUtc` are both required on the risk list (same 90-day window rule as the dashboard); only confirmed appointments that have not started are returned, so a past window is an empty 200. `risk.state` is `scored` or `notEnoughHistory`; `score` and `level` are null for `notEnoughHistory` (never a fabricated number). The score is deterministic and rule-based, not AI/ML; formula, inputs and limits are in `docs/BACKEND.md`. There is no customer-confirmation signal in the data, so none is used. The patterns endpoint covers the last 365 days and never reads cancellation reason text.
+
+19. **Business logo** (`PUT/GET/DELETE /business/logo`, `GET /public/offers/{token}/logo`): PNG, JPEG or WebP only, recognised from the file bytes (never the client Content-Type or file name), at most 524288 bytes (413 larger, 415 other type or not `multipart/form-data`, 400 empty or missing `file` part). Owner writes (staff 403), owner and staff read their own business's logo, the public offer page reads the offering business's logo through the token (same 404/409/410/429 rules as `getPublicOffer`). `Business.logoVersion` (nullable content hash) and `PublicOffer.hasLogo` are additive fields. Details in `docs/BACKEND.md`.
 
 ## Customer portal (v1.1)
 Customers get their own login so they stay on the platform, see their own appointments for the business that invited them and can cancel upcoming ones.
@@ -59,10 +62,12 @@ Customers get their own login so they stay on the platform, see their own appoin
 - **Not in this slice** (no email infrastructure): password reset, email verification, unlinking, customer-created bookings. Because emails are unverified, someone who pre-registers an account for another person's email can make that person's later accept fail (401) until they know the password; they cannot read anything of that person's. There is no recovery path for that case until password reset exists.
 
 ## Response headers
-All `/api/*` responses: `Cache-Control: no-store`. All responses: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, CSP (`default-src 'self'`, no external hosts).
+All `/api/*` responses: `Cache-Control: no-store`. All responses: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, CSP (`default-src 'self'`, no external hosts). The logo image responses (`getBusinessLogo`, `getPublicOfferLogo`) set their own `Cache-Control` (see rule 19 and `docs/BACKEND.md`); everything else under `/api/*` stays `no-store`.
 
 ## Change log
 | Version | Change |
 |---|---|
 | 1.0.0 | Initial contract, 37 operations. |
-| 1.1.0 | Customer portal: role `customer`, 9 operations (`createPortalInvite`, `getPortalInvite`, `acceptPortalInvite`, `getPortalCsrfToken`, `portalLogin`, `portalLogout`, `getPortalSession`, `listPortalAppointments`, `cancelPortalAppointment`), 3 tables (`003_customer_portal.sql`). Additive: no existing operation changed. |
+| 1.1.0 | Additive: `listAppointmentRisk` (`GET /appointments/risk`) and `getCancellationPatterns` (`GET /insights/cancellation-patterns`), 39 operations. No existing operation changed. |
+| 1.2.0 | Additive: `uploadBusinessLogo`, `getBusinessLogo`, `deleteBusinessLogo` (`/business/logo`) and `getPublicOfferLogo` (`/public/offers/{token}/logo`); `Business.logoVersion` and `PublicOffer.hasLogo` fields; logo responses override `Cache-Control` as described in `BACKEND.md`. 43 operations. |
+| 1.3.0 | Customer portal: role `customer`, 9 operations (`createPortalInvite`, `getPortalInvite`, `acceptPortalInvite`, `getPortalCsrfToken`, `portalLogin`, `portalLogout`, `getPortalSession`, `listPortalAppointments`, `cancelPortalAppointment`), 3 tables (`004_customer_portal.sql`). Additive: no existing operation changed. |

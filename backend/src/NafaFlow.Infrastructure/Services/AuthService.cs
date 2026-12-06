@@ -70,7 +70,7 @@ public sealed class AuthService(NafaFlowDbContext db, ICurrentUserAccessor curre
         }
 
         var business = await db.Businesses.AsNoTracking().FirstAsync(b => b.Id == user.BusinessId, ct);
-        return ToSession(user, business);
+        return ToSession(user, business, await db.LogoVersionAsync(business.Id, ct));
     }
 
     public async Task<SessionDto> GetSessionAsync(CancellationToken ct)
@@ -80,7 +80,7 @@ public sealed class AuthService(NafaFlowDbContext db, ICurrentUserAccessor curre
             .FirstOrDefaultAsync(u => u.Id == principal.UserId && u.BusinessId == principal.BusinessId && u.IsActive, ct)
             ?? throw new UnauthorizedAppException();
         var business = await db.Businesses.AsNoTracking().FirstAsync(b => b.Id == user.BusinessId, ct);
-        return ToSession(user, business);
+        return ToSession(user, business, await db.LogoVersionAsync(business.Id, ct));
     }
 
     public Task<bool> IsPrincipalValidAsync(Guid userId, Guid businessId, string role, CancellationToken ct)
@@ -95,7 +95,7 @@ public sealed class AuthService(NafaFlowDbContext db, ICurrentUserAccessor curre
             errors.Add("password", $"Password must be {Validate.PasswordMin}-{Validate.PasswordMax} characters.");
     }
 
-    internal static SessionDto ToSession(User user, Business business)
+    internal static SessionDto ToSession(User user, Business business, string? logoVersion = null)
         => new(new SessionUserDto(user.Id, user.Name, user.Email, user.Role),
-               new BusinessDto(business.Id, business.Name, business.TimeZone, business.Currency));
+               new BusinessDto(business.Id, business.Name, business.TimeZone, business.Currency, logoVersion));
 }

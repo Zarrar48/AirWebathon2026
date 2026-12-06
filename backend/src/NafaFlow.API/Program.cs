@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.StaticFiles;
 using NafaFlow.API.Endpoints;
 using NafaFlow.API.Http;
+using NafaFlow.API.Realtime;
 using NafaFlow.Application;
 using NafaFlow.Domain;
 using NafaFlow.Infrastructure;
@@ -25,6 +26,8 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ProblemSupport.Customize);
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
 builder.Services.AddOpenApi();
+var realtime = builder.Configuration.GetSection(RealtimeOptions.Section).Get<RealtimeOptions>() ?? new RealtimeOptions();
+builder.Services.AddNafaFlowRealtime(builder.Configuration);
 
 // Data Protection keys persisted outside the web root so cookies/antiforgery survive IIS recycles
 var keyPath = settings.DataProtectionKeyPath
@@ -80,6 +83,7 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = settings.AuthRateLimitPerMinute, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("public", c => RateLimitPartition.GetFixedWindowLimiter(Client(c),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = settings.PublicRateLimitPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    o.AddLiveRateLimit(realtime.RateLimitPerMinute);
     o.OnRejected = async (ctx, _) =>
     {
         ctx.HttpContext.Response.Headers.RetryAfter = "60";
@@ -134,6 +138,7 @@ var staticOptions = new StaticFileOptions
 app.UseStaticFiles(staticOptions);
 
 app.UseRateLimiter();
+app.UseNafaFlowRealtimeOrigins(settings.PublicBaseUrl, realtime.AllowedOrigins);
 app.UseAuthentication();
 app.UsePortalPrincipal();   // portal routes see the customer principal only; staff cookies are ignored there
 app.UseAuthorization();
@@ -160,6 +165,9 @@ api.MapAuth();
 api.MapTenant();
 api.MapPublic();
 api.MapPortal();
+api.MapBusinessLogo();
+api.MapPublicLogo();
+app.MapNafaFlowRealtime();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 

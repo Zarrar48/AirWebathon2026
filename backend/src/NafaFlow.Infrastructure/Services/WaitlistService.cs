@@ -27,7 +27,7 @@ public sealed class WaitlistRow
 }
 
 public sealed class WaitlistService(NafaFlowDbContext db, ICurrentUserAccessor current, BusinessTransaction transaction,
-    RecoveryEngine engine) : IWaitlistService
+    RecoveryEngine engine, IRealtimeNotifier notifier) : IWaitlistService
 {
     private IQueryable<WaitlistRow> Rows(Guid bid) =>
         from w in db.WaitlistEntries.AsNoTracking()
@@ -78,6 +78,7 @@ public sealed class WaitlistService(NafaFlowDbContext db, ICurrentUserAccessor c
         };
         db.WaitlistEntries.Add(entity);
         await db.SaveChangesAsync(ct);
+        await notifier.NotifyChangedAsync(bid, RealtimeTopics.Waitlist, CancellationToken.None);
         return await GetAsync(bid, entity.Id, ct);
     }
 
@@ -104,7 +105,7 @@ public sealed class WaitlistService(NafaFlowDbContext db, ICurrentUserAccessor c
             entity.Priority = v.Priority; entity.UpdatedAtUtc = now;
             await db.SaveChangesAsync(ct);
             return true;
-        }, ct);
+        }, ct, RealtimeTopics.Waitlist);
         return await GetAsync(bid, id, ct);
     }
 
@@ -126,7 +127,7 @@ public sealed class WaitlistService(NafaFlowDbContext db, ICurrentUserAccessor c
             await engine.RevokeOffersAsync(bid, id, null, null, null, now, ct);
             await db.SaveChangesAsync(ct);
             return true;
-        }, ct);
+        }, ct, RealtimeTopics.Waitlist);
         return await GetAsync(bid, id, ct);
     }
 

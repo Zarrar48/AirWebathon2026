@@ -16,6 +16,8 @@ public partial class NafaFlowDbContext : DbContext
 
     public virtual DbSet<Business> Businesses { get; set; }
 
+    public virtual DbSet<BusinessLogo> BusinessLogos { get; set; }
+
     public virtual DbSet<Customer> Customers { get; set; }
 
     public virtual DbSet<CustomerAccount> CustomerAccounts { get; set; }
@@ -121,6 +123,25 @@ public partial class NafaFlowDbContext : DbContext
             entity.Property(e => e.UpdatedAtUtc)
                 .HasPrecision(0)
                 .HasDefaultValueSql("(todatetimeoffset(sysutcdatetime(),'+00:00'))", "DF_Businesses_UpdatedAtUtc");
+        });
+
+        modelBuilder.Entity<BusinessLogo>(entity =>
+        {
+            entity.HasKey(e => e.BusinessId);
+
+            entity.Property(e => e.BusinessId).ValueGeneratedNever();
+            entity.Property(e => e.ContentType).HasMaxLength(32);
+            entity.Property(e => e.Sha256)
+                .HasMaxLength(32)
+                .IsFixedLength();
+            entity.Property(e => e.UpdatedAtUtc)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(todatetimeoffset(sysutcdatetime(),'+00:00'))", "DF_BusinessLogos_UpdatedAtUtc");
+
+            entity.HasOne(d => d.Business).WithOne(p => p.BusinessLogo)
+                .HasForeignKey<BusinessLogo>(d => d.BusinessId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_BusinessLogos_Businesses");
         });
 
         modelBuilder.Entity<Customer>(entity =>

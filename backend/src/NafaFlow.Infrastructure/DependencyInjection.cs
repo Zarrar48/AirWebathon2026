@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<AppointmentCancellation>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IBusinessService, BusinessService>();
+        services.AddScoped<IBusinessLogoService, BusinessLogoService>();
         services.AddScoped<ICatalogService, CatalogService>();
         services.AddScoped<ICustomerService, CustomerService>();
         services.AddScoped<IAppointmentService, AppointmentService>();
@@ -32,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<IPublicOfferService, PublicOfferService>();
         services.AddScoped<IPortalService, PortalService>();
         services.AddScoped<IDashboardService, DashboardService>();
+        services.AddScoped<ICancellationRiskService, CancellationRiskService>();
         services.AddScoped<IDatabaseProbe, DatabaseProbe>();
         services.AddHostedService<DemoSeeder>();
         return services;

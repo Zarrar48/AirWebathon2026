@@ -114,7 +114,7 @@ public sealed class RecoveryService(NafaFlowDbContext db, ICurrentUserAccessor c
             token = plain;
             offerId = offer.Id;
             return true;
-        }, ct);
+        }, ct, RealtimeTopics.Schedule);
 
         var summary = await (from o in db.RecoveryOffers.AsNoTracking()
                              where o.Id == offerId && o.BusinessId == bid
@@ -145,7 +145,7 @@ public sealed class RecoveryService(NafaFlowDbContext db, ICurrentUserAccessor c
             await engine.CloseCaseAsync(recoveryCase, CaseStatus.Closed, CloseReasonCode.ManualClose, reason, now, ct);
             await db.SaveChangesAsync(ct);
             return true;
-        }, ct);
+        }, ct, RealtimeTopics.Schedule);
         return await engine.GetCaseDtoAsync(bid, id, ct);
     }
 }

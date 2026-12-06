@@ -8,10 +8,11 @@ schema: [`DATABASE.md`](DATABASE.md); hosting: [`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 ```
 backend/src
-  NafaFlow.Domain          pure rules, no packages: Statuses, SchedulingRules (working hours, overlap), RecoveryScoring
+  NafaFlow.Domain          pure rules, no packages: Statuses, SchedulingRules (working hours, overlap), RecoveryScoring, CancellationRisk
   NafaFlow.Application     DTOs, validation (ErrorBag, Validate.*), AppException family, service interfaces, options
   NafaFlow.Infrastructure  EF Core DbContext (scaffolded), services, RecoveryEngine, BusinessTransaction, DemoSeeder
-  NafaFlow.API             composition root: Program.cs, endpoint groups, auth/CSRF/rate limit/headers, Problem Details
+  NafaFlow.API             composition root: Program.cs, endpoint groups, auth/CSRF/rate limit/headers, Problem Details,
+                           Realtime/ (SignalR hub `LiveHub` and its `IRealtimeNotifier` implementation)
 ```
 
 Dependencies point inwards: Domain <- Application <- Infrastructure <- API. Endpoints contain no business rules; they bind a
@@ -33,8 +34,8 @@ IDs are `Guid.CreateVersion7()` (time-ordered). All timestamps are UTC `datetime
 ## Request pipeline (order matters)
 
 forwarded headers (only if `KnownProxies` set) -> exception handler -> status-code Problem Details -> HSTS (non-Development) ->
-security headers/CSP -> static files (`wwwroot`) -> rate limiter -> authentication -> authorization -> **antiforgery check on
-unsafe `/api` methods** -> endpoints -> `/api/{**path}` 404 Problem Details -> SPA fallback (`index.html`, GET/HEAD only).
+security headers/CSP -> static files (`wwwroot`) -> rate limiter -> **hub origin check (`/hubs/live` only)** -> authentication -> authorization -> **antiforgery check on
+unsafe `/api` methods** -> endpoints (`/api/v1/*` and the SignalR hub `/hubs/live`) -> `/api/{**path}` 404 Problem Details -> SPA fallback (`index.html`, GET/HEAD only).
 
 Authorization runs before the antiforgery check, so an anonymous or wrong-role caller sees 401/403 and an authenticated caller
 without a token sees 400.
@@ -116,6 +117,237 @@ from persisted rows on every request (nothing is cached).
 | `eligibleCaseCount` | cases cancelled before the slot start, excluding `replacementCancelled` |
 | `recoveryRate` | `recoveredCaseCount * 100 / eligibleCaseCount`, rounded to 2 decimals; `0` when nothing is eligible |
 
+## Cancellation risk (rule-based, explainable)
+
+A deterministic score for **confirmed appointments that have not started yet**, so staff can see which bookings are
+more likely to be lost. It is a set of hand-written rules with additive points and a list of reasons, in the same style as
+the recovery ranking. It is **not** AI, machine learning or a trained model, and nothing in the product or API may call it that.
+Code: `Domain/CancellationRisk.cs` (pure scoring), `Infrastructure/Services/CancellationRiskService.cs` (queries),
+endpoints `listAppointmentRisk` and `getCancellationPatterns` (owner and staff, read-only, scoped to the signed-in business).
+
+**Inputs.** All from the business's own appointments with a known outcome (`cancelled`, `noShow`, `completed`) that start in
+the last 365 days (`LookbackDays`); `confirmed` ones are excluded because their outcome is unknown. A cancelled appointment
+counts even when its slot is still in the future. Weekday and hour are PKT (fixed UTC+05:00).
+
+| Input | Meaning |
+|---|---|
+| customer cancelled / noShow / completed | the customer's own counts in this business |
+| booking lead time | `startAtUtc - createdAtUtc`, whole days (rounded down) |
+| slot history | finished and cancelled counts for the same weekday + start hour |
+| service history | finished and cancelled counts for the same service |
+
+**Formula** (reasons are listed in this order; each ends with its signed points):
+
+| Term | Points |
+|---|---|
+| Earlier cancellations by the customer | +10 each, at most 3 counted (max +30) |
+| Earlier no-shows by the customer | +15 each, at most 2 counted (max +30) |
+| Booked 14 or more days ahead / 7 to 13 days ahead | +10 / +5 |
+| Slot cancelled at least 50% / 30% of its finished appointments (needs 5 or more finished) | +15 / +8 |
+| Service cancelled at least 40% / 20% of its finished appointments (needs 5 or more finished) | +10 / +5 |
+| Reliable history: 3 or more completed and no cancellations or no-shows | -10 |
+
+`score` is the sum clamped to 0-100 (the largest possible sum is 95). `level`: **low** below 25, **medium** 25-49, **high** 50 or
+more. If no term applies the reason is "No risk signals in the available history." with score 0. Percent thresholds use
+integer arithmetic, so 30% of 10 is exactly on the line and counts.
+
+**Not enough history.** No number is produced (`state = notEnoughHistory`, `score` and `level` are `null`, one explanatory
+reason) when all three hold: the customer has no usable evidence (fewer than 2 finished appointments and no cancellation or
+no-show), the slot has fewer than 5 finished appointments, and the service has fewer than 5. A customer with a single no-show
+is scored (that no-show is evidence); a customer with one completed visit and nothing else is not.
+
+**Patterns** (`getCancellationPatterns`): finished appointments over the same 365 days, as counts and cancellation rate
+(`cancelled / total x 100`, 2 decimals) by weekday (always 7 entries, Monday first), by start hour and by service (only
+buckets with data), an `overall` bucket, and `topSlots` (up to five weekday + hour slots with the highest cancellation rate among
+slots with 5 or more finished appointments, for example "Tuesday 15:00"). Each bucket has `enoughData` (5 or more finished);
+the UI should show thin buckets as indicative only. Cancellation **reason text is never read, mined or returned**.
+
+**Limits, stated plainly**
+- The weights and thresholds are hand-set starting points, **not fitted to or validated against outcomes**. Do not describe
+  the score as a probability. Tune them after real data exists.
+- There is **no customer-confirmation signal** in the schema (no reminders, replies or confirmation links), so "has the customer
+  confirmed" cannot be an input. Every `confirmed` appointment only means "booked and not cancelled".
+- Small or new businesses mostly get `notEnoughHistory`; that is the intended honest answer, not an error.
+- A cancellation is counted whoever initiated it (the schema does not record that), and no weighting for short-notice versus
+  early cancellation is applied. Replacement appointments created by recovery count like any other booking.
+- History older than 365 days is ignored. There is no seasonality, holiday or weather handling.
+- No sensitive attributes are used; names, phone numbers and notes are never inputs. The score is informational: it does not
+  block bookings, change offers, or contact anyone.
+- History is aggregated in memory per request (bounded by the 365-day window); fine for a salon-sized tenant, to be moved
+  into SQL aggregation if a tenant ever has hundreds of thousands of rows.
+
+**Frontend integration note.** `GET /api/v1/appointments/risk?fromUtc=...&toUtc=...&page=1&pageSize=100` (both dates required,
+window under 90 days, `toUtc` exclusive; a window in the past is an empty list; refetch after a cancel or a new booking).
+Cookie session only, no CSRF header (GET). One item per confirmed future appointment, ordered by start:
+
+```json
+{ "items": [ {
+    "appointmentId": "...", "customerId": "...", "customerName": "Customer A (Zoya)", "serviceName": "Hair Styling",
+    "staffName": "Ayesha", "startAtUtc": "2026-12-08T09:00:00Z", "endAtUtc": "2026-12-08T10:00:00Z", "bookedAtUtc": "2026-12-06T06:00:00Z",
+    "risk": { "state": "scored", "score": 35, "level": "medium",
+              "reasons": ["Earlier cancellations by this customer: 2 +20", "Earlier no-shows by this customer: 1 +15"] } },
+  { "appointmentId": "...", "...": "...",
+    "risk": { "state": "notEnoughHistory", "score": null, "level": null,
+              "reasons": ["Not enough history: this customer has 0 finished appointment(s) and neither this slot nor this service has 5 yet."] } }
+  ], "totalCount": 2, "page": 1, "pageSize": 100 }
+```
+
+Badge rules: `state = scored` -> show `level` (low / medium / high) with `score` and the `reasons` in a tooltip or detail row;
+`state = notEnoughHistory` -> a neutral "Not enough history" badge **without any number**. Join to the calendar on `appointmentId`.
+The label should say "cancellation risk" and may say "rule-based"; never "AI", "ML", "predicted" or a percentage chance.
+`reasons[]` are display strings built on the server, so do not parse them; use `score`, `level` and `state` for logic.
+
+**Verification.** `deployment/scripts/Verify-Risk.ps1` (77 checks) creates disposable tenants, inserts known finished history
+with SQL, and asserts exact scores and reasons for every term and boundary (25 and 50 level lines, caps, the 5-appointment
+sample size, 30% exactly, not-enough-history), tenant isolation, staff access, anonymous 401, range validation, paging, that
+reads do not modify rows, and that cancellation reason text never appears in a response.
+
+### Not built (roadmap) and why
+
+| Idea | Status | Reason |
+|---|---|---|
+| Multi-branch / cross-city waitlist | not built | the schema has one `Business` per tenant and no branches or cities; it needs a branch table, branch-scoped staff, services and slots, and a redesign of tenant scoping and the recovery matching |
+| Waitlist auto-fill with an optional discount | not built | prices are a snapshot taken at booking and there is no pricing or discount engine; a discount would also change what `recoveredBookingValue` and the dashboard mean. Needs a product decision on price rules first |
+| Smart reminder-timing suggestions | not built | no reminder, message, delivery or confirmation data exists, so any "best time to remind" would be invented |
+| "Ask twice" / earlier-ask ordering from risk | not built | no customer-confirmation or reminder channel exists to ask through; the score is shown to staff only and does not reorder recovery candidates or send anything |
+| Predicting cancellation from confirmation status | not built | confirmation status does not exist in the data (see limits above) |
+| Reason categories / text mining of cancel reasons | deliberately not built | reasons are free text; no mining or categorisation is done, so insights use only counts by weekday, hour and service |
+
+## Live updates (SignalR)
+
+Open staff workspaces refresh without polling. When a mutation commits, the server pushes a content-free signal to every open
+workspace of **that business only**; the client then re-fetches through the normal authenticated API. The signal is not data.
+
+**Contract (what the frontend codes against)**
+
+| | |
+|---|---|
+| Endpoint | `/hubs/live` (same origin; ASP.NET Core SignalR, JSON protocol; transports WebSockets with automatic long-polling fallback, no SSE) |
+| Auth | the existing `nafaflow.auth` cookie, policy `Member` (owner and staff). Anonymous or forged cookie -> `401` on negotiate and on the upgrade |
+| Group | on connect the connection joins `business:{BusinessId}` taken from the validated principal (claim `bid`); client input is never read |
+| Server -> client | one method, `changed`, with the payload `{ "topic": "appointments" \| "recovery" \| "waitlist" \| "dashboard" \| "customers" \| "catalog" }`. No ids, names or customer data |
+| Client -> server | none (the hub has no callable methods) |
+
+JavaScript client: `new HubConnectionBuilder().withUrl('/hubs/live').withAutomaticReconnect().build()`, then
+`connection.on('changed', ({ topic }) => invalidate(topic))`. After a reconnect the client should invalidate everything once,
+because events during the gap are not replayed (the signal is a hint, the API is the source of truth).
+
+**Which mutation pushes which topics** (`Application/Realtime.cs`, `RealtimeTopics`)
+
+| Mutation | Topics |
+|---|---|
+| appointment create / cancel / complete / no-show; offer create; recovery close; public offer decline | `appointments`, `recovery`, `dashboard` |
+| public offer accept | `appointments`, `recovery`, `waitlist`, `dashboard` |
+| expired offers/cases persisted lazily on a read path | `recovery`, `dashboard` |
+| waitlist create / update / withdraw | `waitlist`, `recovery` |
+| customer create | `customers` |
+| customer update (names show in other lists) | `customers`, `appointments`, `waitlist`, `recovery` |
+| service / staff create; business update | `catalog` |
+| service / staff update (names, archiving revokes offers) | `catalog`, `appointments`, `waitlist`, `recovery` |
+
+Public offer accept/decline notify the owning business: the business id comes from the offer row, not from the (cookie-less) caller.
+
+**How it is built**
+
+- `IRealtimeNotifier` (Application) is implemented by `SignalRRealtimeNotifier` (API) over `IHubContext<LiveHub>`. Infrastructure services
+  only see the interface. `BusinessTransaction.RunAsync(..., ct, topics)` pushes **after `CommitAsync`**, i.e. after the transaction
+  and the `sp_getapplock` tenant lock are released; services without a tenant transaction (customer create/update, service/staff/
+  business create, waitlist create) push right after `SaveChanges`.
+- A failed push never fails or rolls back the request: the notifier catches everything, bounds the send to 3 s, ignores the request's
+  cancellation token (the data is already committed) and logs only the exception type, never a payload or message.
+  A rejected mutation (validation, 404, 409) or a rolled-back transaction pushes nothing.
+- Topics are validated against a fixed list; unknown topics are never sent.
+
+**Security**
+
+- The hub requires authorization and is rate limited per client address (`live` policy, default 600 requests/minute because long-polling
+  clients issue many requests; override with `NafaFlow__Realtime__RateLimitPerMinute`).
+- No wildcard CORS and no CORS middleware (same origin). The hub additionally refuses any browser `Origin` that is not the site's own host,
+  the host of `NafaFlow__PublicBaseUrl` (the Vite dev origin `http://localhost:5173` by default) or one listed in
+  `NafaFlow__Realtime__AllowedOrigins__n`, with `403` before authentication runs. Requests without an `Origin` header (non-browser clients)
+  still need the auth cookie. The cookie is `SameSite=Lax`, so it is not sent on cross-site WebSocket upgrades either.
+- CSRF is unchanged: the antiforgery check still guards every unsafe `/api` request. `POST /hubs/live/negotiate` is outside `/api`,
+  needs the auth cookie and changes no server data (it only allocates a connection), so it takes no `X-CSRF-TOKEN`. The hub has no
+  methods a forged request could invoke.
+- `CloseOnAuthenticationExpiration` is on: a connection ends when the 8 h auth cookie expires. The cookie is revalidated against the
+  database (active account, role) when a connection is **opened**, not continuously; an account deactivated mid-session keeps an idle
+  connection that can only receive content-free signals, and every re-fetch it triggers is rejected with 401.
+- Receive size is capped at 4 KB (clients only send the handshake and pings), detailed errors are off.
+
+**Operational limits.** Groups live in process memory: one instance per database (as already required for the key ring and rate
+limiter). Scaling out needs a backplane (not built). Under IIS the **WebSocket Protocol** feature must be installed, otherwise clients
+fall back to long polling (works, but one held request per open workspace); see `DEPLOYMENT.md`. The built-in CSP uses
+`connect-src 'self'`, which modern browsers apply to `ws:`/`wss:` on the same host; if a very old browser blocks it, add the site's
+`wss://` origin to `NafaFlow__ContentSecurityPolicy`.
+
+## Business logo
+
+A business owner can upload, replace and remove the business logo; owner and staff see it in the workspace and customers see it on
+the public offer page. Everything a logo needs is in four layers: `Domain/LogoImage.cs` (magic-byte detection, 512 KB limit),
+`Application/BusinessLogo.cs` (`IBusinessLogoService`, 413/415 exceptions, `logoVersion`), `Infrastructure/Services/BusinessLogoService.cs`
+and `API/Endpoints/LogoEndpoints.cs`. Schema: `database/schema/003_business_logo.sql` (`dbo.BusinessLogos`).
+
+| Operation | Who | Result |
+|---|---|---|
+| `PUT /api/v1/business/logo` (`uploadBusinessLogo`) | owner; staff get 403 | `multipart/form-data`, exactly one file part named `file`, `X-CSRF-TOKEN` like every unsafe call. 200 with the `Business` (new `logoVersion`) |
+| `GET /api/v1/business/logo` (`getBusinessLogo`) | owner or staff of that business | the image bytes, 404 when there is none |
+| `DELETE /api/v1/business/logo` (`deleteBusinessLogo`) | owner | 204, idempotent |
+| `GET /api/v1/public/offers/{token}/logo` (`getPublicOfferLogo`) | anyone holding a valid offer token | the offering business's logo, 404 when it has none |
+
+`Business.logoVersion` (also inside `GET /auth/me` and the login/register sessions) is the first 16 hex characters of the logo's SHA-256, or
+`null`; use it as `?v=` on the image URL to bust caches (the server ignores the parameter). `PublicOffer.hasLogo` tells the offer page
+whether to request the image at all.
+
+**Limits and error codes.** PNG, JPEG and WebP only, at most 524288 bytes (512 KB). 413 when larger (also when the request is larger than
+the file plus 16 KB of multipart framing, rejected before it is parsed), 415 when the bytes are not one of the three types or the request is
+not `multipart/form-data`, 400 for an empty body, an empty file part, a missing `file` part, any other part name or a malformed
+multipart body, 401 anonymous, 403 staff on write. A rejected upload never changes the stored logo.
+Behind IIS the request filter in `deployment/config/web.config` (`maxAllowedContentLength="1048576"`, 1 MB) applies first: a body over 1 MB is
+answered by IIS itself (404.13, not Problem Details); anything between 528 KB and 1 MB reaches the API and gets the 413 above. PUT and DELETE
+must not be intercepted by the IIS WebDAV module (`PUT /business` already depends on this).
+
+**Why it is built this way.**
+
+- *No SVG, no GIF.* SVG is XML that can carry `<script>` and event handlers; a logo served from our own origin would run it. Only raster
+  formats are accepted, and the same three types are the only values the database `CHECK` allows.
+- *Magic bytes, never the client's word.* The type is decided from the file's own bytes (PNG signature + `IHDR`, JPEG `FF D8 FF`, RIFF/`WEBP`
+  + `VP8 `/`VP8L`/`VP8X`). The file name and the part's `Content-Type` are ignored, so a script renamed to `logo.png` is a 415, and a JPEG
+  uploaded as `evil.svg` is stored and served as `image/jpeg`.
+- *Safe delivery.* Every logo response carries the server-detected `Content-Type`, `X-Content-Type-Options: nosniff` and
+  `Content-Disposition: inline; filename=logo`, so the browser cannot reinterpret it as HTML or script. The CSP (`img-src 'self' data:`) already
+  allows same-origin images.
+- *Stored in SQL Server, not on disk.* One `varbinary(max)` row per business keeps the logo inside the database backup/restore and the same
+  tenant model; there is no upload folder to secure, no path to traverse and no file left behind after a restore. 512 KB at one row per business is
+  small. The table's `CHECK` constraints (type, `DATALENGTH <= 524288`, `Sha256 = HASHBYTES('SHA2_256', Data)`) back up the API checks; the
+  logo bytes are only read for the image endpoints, never for `GET /business` (that query reads the 32-byte hash only).
+- *Tenant scope.* The owner/staff routes take the business from the validated principal; the public route takes it from the offer token's
+  business and never returns an id. `BusinessId` is the table's primary key, so there is at most one logo per business and no way to address
+  another business's row.
+
+**Caching.** Owner/staff `GET`: `Cache-Control: private, max-age=0, must-revalidate`, a strong `ETag` (`"<sha256 hex>"`) and `304` for a matching
+`If-None-Match` (`*`, weak prefixes and lists tolerated). Public `GET`: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, same
+`nosniff`/inline headers and an `ETag`, no 304 (the offer page is never cached).
+
+**Public route rules.** Same as `getPublicOffer`: unknown or malformed token 404, revoked offer 409, expired offer 410 (lazy expiry is
+applied first), pending/accepted/declined are served; the `public` rate limit (120/min per client address) applies. The logo route never
+mutates offer state.
+
+**Concurrency.** No tenant `sp_getapplock`: renaming the business does not use it either and the logo is independent of the schedule. The upsert
+is `UPDATE`, then `INSERT` when no row was updated; two concurrent first uploads race on the primary key and the loser retries once as an
+update (a second collision would be a 409). Last writer wins.
+
+**Verification.** `database/verification/002_verify_business_logo.sql` (run by `Run-Verification.ps1` after the base schema checks) asserts the
+table shape and runs rolled-back negative probes (oversized, empty, SVG/GIF/HTML/empty/unknown content types, mismatched hash, orphan
+business, duplicate row, delete of a business that has a logo; each must fail with the expected error number and constraint name).
+`deployment/scripts/Verify-Logo.ps1` drives the HTTP behaviour with synthetic images generated in the script: owner upload of PNG/WebP/JPEG,
+byte-identical download, headers, ETag/304, staff 403 on write and 200 on read, tenant isolation, 413/415/400 cases (600 KB, 512 KB + 1,
+SVG, text bytes named `.png`, GIF, truncated WebP, empty body, empty and misnamed part, JSON body), replace, delete, the public offer logo
+(hasLogo, headers, 404/409/410, rate limit).
+
+**Not built.** No pixel-dimension limit and no re-encoding (a 512 KB PNG can still declare very large dimensions; browsers cap decoding
+but a server-side image library would be the next step), no EXIF stripping, no malware scan, no crop/resize, no cache purge on other
+servers, and no live-update push when the logo changes (other open workspaces see it after a reload or the next `/auth/me`).
+
 ## Configuration
 
 Environment variables use `__` as the section separator. Nothing here is a secret except the connection string (when it
@@ -129,6 +361,8 @@ carries a password) and the seed passwords: keep them in the host's environment,
 | `NafaFlow__OfferExpiryMinutes` | 15 | offer lifetime |
 | `NafaFlow__AuthRateLimitPerMinute` / `PublicRateLimitPerMinute` | 30 / 120 | rate limits per client address |
 | `NafaFlow__LockTimeoutMs` | 10000 | tenant lock wait |
+| `NafaFlow__Realtime__RateLimitPerMinute` | 600 | requests per minute and client address to `/hubs/live` (negotiate, upgrade, long-poll) |
+| `NafaFlow__Realtime__AllowedOrigins__0..n` | empty | extra full browser origins allowed to open the hub (never `*`); the site itself and `PublicBaseUrl` are always allowed |
 | `NafaFlow__RequireSecureCookies` | false | force `Secure` cookies (set true behind HTTPS) |
 | `NafaFlow__DataProtectionKeyPath` | `%LOCALAPPDATA%\NafaFlow\keys` | key ring directory (set explicitly under IIS) |
 | `NafaFlow__KnownProxies__0..n` | empty | trusted reverse-proxy addresses for forwarded headers |
@@ -142,13 +376,19 @@ carries a password) and the seed passwords: keep them in the host's environment,
 dotnet run --project backend/src/NafaFlow.API --urls http://localhost:5080  # API (Development)
 ./deployment/scripts/Smoke-Test.ps1                                        # register -> cancel -> recover -> dashboard (40 checks)
 ./deployment/scripts/Verify-Edges.ps1 -StaffEmail <staff> -StaffPassword <pw>   # roles, tenancy, races, expiry
+./deployment/scripts/Verify-Risk.ps1                                       # cancellation risk + patterns (needs sqlcmd for history fixtures)
+./deployment/scripts/Verify-Logo.ps1 -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # business logo (demo owner + staff of one business)
 ./database/verification/Run-Verification.ps1 -Server '.\SQLEXPRESS'        # schema probes on a throwaway test database
 ./deployment/scripts/Verify-Portal.ps1 -Database <db>                      # customer portal (invites, isolation, cancel, roles); optional -RateLimitedUrl, -ApiLog
+cd deployment/scripts/realtime; npm ci; node Verify-Realtime.mjs --base http://localhost:5080   # SignalR live updates (see below)
 ```
-
 `Verify-Portal.ps1` uses `sqlcmd` fixtures scoped to its own rows (past appointment, expired invite), so pass the same database the API uses
 (`NafaFlow` or `NafaFlow_Test_*`); `-RateLimitedUrl` points to a second instance started with `NafaFlow__AuthRateLimitPerMinute=5`;
 `-ApiLog` is the API's stdout log, asserted to contain no invite token, customer email or password.
+
+
+`Verify-Risk.ps1` inserts its history rows with `sqlcmd` into its own freshly registered synthetic tenants only, refuses any database
+other than `NafaFlow` or `NafaFlow_Test_*`, and also does not clean up.
 
 `Verify-Edges.ps1` needs the demo seed (for the staff account) and a second API instance with
 `NafaFlow__OfferExpiryMinutes=0` on another port (`-ShortExpiryUrl`) to test expiry. Both scripts create their own
@@ -159,6 +399,11 @@ Checks run before hand-off: 40/40 smoke checks and the full edge suite on the fi
 `NafaFlow_Test_<runId>` database; runtime `/openapi/v1.json` compared with the checked-in contract (37 operations, operation
 ids, parameters and success codes identical); `dotnet list package --vulnerable --include-transitive` clean; Release
 `dotnet publish` succeeds.
+
+Re-run after adding cancellation risk (contract 1.1.0, 39 operations), on a Debug build of the committed sources: smoke 40/40,
+edge suite 64/64 (with a disposable staff account), `Verify-Risk.ps1` 77/77, schema verification passed, runtime OpenAPI and
+contract identical (39 operations), `dotnet build` 0 warnings and 0 errors in Debug and Release. The vulnerability scan and
+`dotnet publish` were not repeated for this addition (no package or publish change).
 
 ## Known limitations and notes
 
@@ -172,9 +417,17 @@ ids, parameters and success codes identical); `dotnet list package --vulnerable 
   GHSA-2fmv-rv2c-59x7). Remove the pin once `Microsoft.Data.SqlClient` ships a patched dependency, and re-run the vulnerability
   check.
 - Staff users cannot be created through the API (contract); they come from the demo seed.
-- **Customer portal limits**: no password reset or email verification (no email infrastructure), no unlinking; invite links are shared manually. See the "Customer portal" section of `DEVELOPMENT_CONTRACT.md`. Apply `database/upgrades/003_customer_portal.sql` (`Apply-Database.ps1` does) before running a build that includes the portal; a customer cancellation does not publish live updates unless the realtime hook is added in `AppointmentCancellation`.
+- **Customer portal limits**: no password reset or email verification (no email infrastructure), no unlinking; invite links are shared manually. See the "Customer portal" section of `DEVELOPMENT_CONTRACT.md`. Apply `database/schema/004_customer_portal.sql` (`Apply-Database.ps1` does) before running a build that includes the portal; a customer cancellation does not publish live updates unless the realtime hook is added in `AppointmentCancellation`.
 - Lazy expiry means an offer only changes state when something reads or writes the tenant; the public link and the dashboard
-  both trigger it, so users never see a stale state.
+  both trigger it, so users never see a stale state. When a read path persists such an expiry it also pushes a live update
+  (`recovery`, `dashboard`), so other open workspaces refresh once; the follow-up read finds nothing stale, so there is no loop.
+- **Live updates**: `deployment/scripts/realtime/Verify-Realtime.mjs` (Node, `@microsoft/signalr` 10.0.11, pinned and locked) asserts that
+  anonymous and forged-cookie connections get 401, a foreign `Origin` gets 403, a tenant A connection receives `changed` after a mutation
+  in A and nothing after a mutation in B, on both WebSockets and long polling, that the public offer accept reaches only the owning
+  business, that a staff user can connect, that payloads contain only `topic`, and that the hub rate limit answers 429. It creates
+  disposable tenants: run it against a development or test database only. Not verified: behaviour behind a real IIS site (the WebSocket
+  Protocol feature, ARR or a TLS-terminating proxy), because no IIS host was available; and a push failure injected in the notifier
+  (covered by code, not by a test).
 - `recoveredBookingValue` is an estimate of booked value. No payments exist in this product.
 - Multi-instance hosting is safe for correctness (the lock is in the database) but the Data Protection key ring and the rate
   limiter's counters are per machine; use one instance, or a shared key path, for the demo.

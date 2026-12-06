@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NafaFlow.Application;
 using NafaFlow.Infrastructure.Persistence;
@@ -15,19 +16,33 @@ public sealed class TxState
 
 // Serializes all scheduling/recovery mutations of one tenant with a SQL transaction-owned application lock.
 // The lock lives in SQL Server, so it is correct across processes and IIS recycles (no process-only lock).
-public sealed class BusinessTransaction(NafaFlowDbContext db, IOptions<NafaFlowOptions> options)
+public sealed class BusinessTransaction(NafaFlowDbContext db, IOptions<NafaFlowOptions> options,
+    IRealtimeNotifier notifier, ILogger<BusinessTransaction> logger)
 {
-    public async Task<T> RunAsync<T>(Guid businessId, Func<TxState, Task<T>> work, CancellationToken ct)
+    // topics: live-update topics pushed to the business's open workspaces once the transaction has committed
+    // and the tenant lock is released. A failed push never fails the request.
+    public async Task<T> RunAsync<T>(Guid businessId, Func<TxState, Task<T>> work, CancellationToken ct, params string[] topics)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await AcquireLockAsync(businessId, ct);
-
         var state = new TxState();
-        var result = await work(state);
-        await tx.CommitAsync(ct);
+        T result;
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            await AcquireLockAsync(businessId, ct);
+            result = await work(state);
+            await tx.CommitAsync(ct); // releases the transaction-owned application lock
+        }
 
+        await NotifyAsync(businessId, topics);
         if (state.AfterCommit is not null) throw state.AfterCommit;
         return result;
+    }
+
+    // Post-commit push: the request token is deliberately not used (the data is committed even if the caller left)
+    private async Task NotifyAsync(Guid businessId, string[] topics)
+    {
+        if (topics.Length == 0) return;
+        try { await notifier.NotifyChangedAsync(businessId, topics, CancellationToken.None); }
+        catch (Exception ex) { logger.LogWarning("Realtime push failed ({ExceptionType})", ex.GetType().Name); }
     }
 
     // sp_getapplock: 0/1 = granted, negative = timeout/cancel/deadlock -> checked, never ignored

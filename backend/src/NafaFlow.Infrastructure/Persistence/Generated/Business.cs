@@ -19,6 +19,8 @@ public partial class Business
 
     public virtual ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
 
+    public virtual BusinessLogo? BusinessLogo { get; set; }
+
     public virtual ICollection<CustomerAccountLink> CustomerAccountLinks { get; set; } = new List<CustomerAccountLink>();
 
     public virtual ICollection<Customer> Customers { get; set; } = new List<Customer>();

@@ -106,6 +106,13 @@ public interface IDashboardService
     Task<DashboardDto> GetAsync(DateTimeOffset? fromUtc, DateTimeOffset? toUtc, CancellationToken ct);
 }
 
+// Rule-based cancellation / no-show risk and the business's own cancellation patterns. Read-only; never mutates state.
+public interface ICancellationRiskService
+{
+    Task<PageResult<AppointmentRiskDto>> ListRiskAsync(DateTimeOffset? fromUtc, DateTimeOffset? toUtc, int? page, int? pageSize, CancellationToken ct);
+    Task<CancellationPatternsDto> GetPatternsAsync(CancellationToken ct);
+}
+
 // Readiness probe for GET /health; implementations must never throw or expose failure details
 public interface IDatabaseProbe
 {

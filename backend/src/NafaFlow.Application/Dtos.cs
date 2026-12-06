@@ -5,7 +5,8 @@ namespace NafaFlow.Application;
 
 public sealed record PageResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 
-public sealed record BusinessDto(Guid Id, string Name, string TimeZone, string Currency);
+// LogoVersion: short content hash of the business logo for cache busting, null when there is no logo
+public sealed record BusinessDto(Guid Id, string Name, string TimeZone, string Currency, string? LogoVersion = null);
 public sealed record SessionUserDto(Guid Id, string Name, string Email, string Role);
 public sealed record SessionDto(SessionUserDto User, BusinessDto Business);
 
@@ -63,7 +64,7 @@ public sealed record OfferCreatedDto(OfferSummaryDto Offer, string OfferUrl, Cas
 public sealed record PublicOfferDto(
     string BusinessName, string ServiceName, string StaffName,
     DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, DateTimeOffset ExpiresAtUtc,
-    decimal Price, string Currency, string Status);
+    decimal Price, string Currency, string Status, bool HasLogo = false);
 
 public sealed record PublicDecisionDto(
     string Status, Guid? AppointmentId, string BusinessName, string ServiceName, DateTimeOffset StartAtUtc);
@@ -74,3 +75,19 @@ public sealed record DashboardDto(
     decimal RecoveredBookingValue, decimal RealizedRecoveredValue, decimal LostValue, decimal CancelledValue,
     decimal RecoveryRate, int ConfirmedCount, int CancelledCount, int OpenCaseCount,
     int RecoveredCaseCount, int EligibleCaseCount);
+
+// Rule-based cancellation / no-show risk (not a model). score and level are null when state is notEnoughHistory.
+public sealed record RiskDto(string State, int? Score, string? Level, IReadOnlyList<string> Reasons);
+public sealed record AppointmentRiskDto(
+    Guid AppointmentId, Guid CustomerId, string CustomerName, string ServiceName, string StaffName,
+    DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, DateTimeOffset BookedAtUtc, RiskDto Risk);
+
+public sealed record PatternBucketDto(int Total, int Cancelled, int NoShow, int Completed, decimal CancellationRate, bool EnoughData);
+public sealed record WeekdayPatternDto(string Weekday, int Total, int Cancelled, int NoShow, int Completed, decimal CancellationRate, bool EnoughData);
+public sealed record HourPatternDto(int Hour, int Total, int Cancelled, int NoShow, int Completed, decimal CancellationRate, bool EnoughData);
+public sealed record ServicePatternDto(Guid ServiceId, string ServiceName, int Total, int Cancelled, int NoShow, int Completed, decimal CancellationRate, bool EnoughData);
+public sealed record SlotPatternDto(string Weekday, int Hour, int Total, int Cancelled, decimal CancellationRate);
+public sealed record CancellationPatternsDto(
+    DateTimeOffset LookbackFromUtc, DateTimeOffset AsOfUtc, int LookbackDays, int MinSample, PatternBucketDto Overall,
+    IReadOnlyList<WeekdayPatternDto> ByWeekday, IReadOnlyList<HourPatternDto> ByHour,
+    IReadOnlyList<ServicePatternDto> ByService, IReadOnlyList<SlotPatternDto> TopSlots);

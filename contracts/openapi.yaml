@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: NafaFlow API
-  version: 1.1.0
+  version: 1.3.0
   description: |
-    NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.1 (backend-owned).
-    v1.1 adds the customer portal (tag `Portal`): a third role `customer` with its own cookie `nafaflow.portal`
+    NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.3 (backend-owned).
+    v1.3 adds the customer portal (tag `Portal`): a third role `customer` with its own cookie `nafaflow.portal`
     (HttpOnly, SameSite=Lax, 8h, path `/api/v1/portal`). Customers are linked by a single-use invite link created by owner/staff;
     nothing is sent automatically. Customer and staff sessions are separate: a customer cookie is never accepted by staff
     endpoints and a staff cookie is ignored on `/portal/*`. On `/portal/*` fetch the CSRF token from `GET /portal/auth/csrf`
@@ -15,6 +15,8 @@ info:
     POST/PUT, including login, register, logout and the public accept/decline. Fetch a new token after login/register/logout.
     Errors are `application/problem+json`. Tenant is always taken from the session, never from the request.
     `recoveredBookingValue` is an estimate of booked value, not money received.
+    Cancellation risk is a deterministic, rule-based score with listed reasons. It is not AI or machine learning, and it
+    uses only the business's own appointment history (see docs/BACKEND.md).
 servers:
   - url: http://localhost:5080/api/v1
     description: Local API (Vite proxies /api to this origin)
@@ -32,6 +34,7 @@ tags:
   - name: Public
   - name: Dashboard
   - name: Portal
+  - name: Insights
 security: []
 paths:
   /health:
@@ -109,6 +112,66 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BusinessIn' } } } }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Business' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /business/logo:
+    get:
+      tags: [Business]
+      operationId: getBusinessLogo
+      summary: The business logo image (owner and staff of that business). 404 when there is none.
+      description: |
+        Streams the stored bytes with the type detected by the server (image/png, image/jpeg or image/webp). Send `If-None-Match`
+        with the last `ETag` to receive 304. Append `?v=<Business.logoVersion>` to the URL to bust browser caches; the server ignores it.
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          description: The logo
+          headers:
+            ETag: { schema: { type: string }, description: Strong validator (SHA-256 of the image) }
+            Cache-Control: { schema: { type: string }, description: 'private, max-age=0, must-revalidate' }
+            X-Content-Type-Options: { schema: { type: string, enum: [nosniff] } }
+            Content-Disposition: { schema: { type: string, example: 'inline; filename=logo' } }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '304': { description: Not modified (If-None-Match matched the ETag) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Business]
+      operationId: uploadBusinessLogo
+      summary: Upload or replace the logo (owner only)
+      description: |
+        `multipart/form-data` with exactly one file part named `file`. PNG, JPEG and WebP only, recognised from the file's own
+        bytes (magic numbers); the client's Content-Type and file name are ignored. SVG, GIF and everything else are 415 because
+        SVG can carry scripts. At most 524288 bytes (512 KB), larger is 413. A missing or empty `file` part or an empty body is 400.
+        Returns the Business with its new `logoVersion`.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: PNG, JPEG or WebP image of at most 524288 bytes }
+      responses:
+        '200': { description: Stored, content: { application/json: { schema: { $ref: '#/components/schemas/Business' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+    delete:
+      tags: [Business]
+      operationId: deleteBusinessLogo
+      summary: Remove the logo (owner only, idempotent)
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      responses:
+        '204': { description: Removed, or there was no logo }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -253,6 +316,25 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /appointments/risk:
+    get:
+      tags: [Appointments]
+      operationId: listAppointmentRisk
+      summary: Rule-based cancellation / no-show risk for confirmed appointments that start in [fromUtc, toUtc) and have not started yet. Read-only, owner and staff.
+      description: |
+        Each item carries `risk`. `risk.state` is `scored` (score 0-100, level low|medium|high, ordered reasons) or
+        `notEnoughHistory` (score and level are null; reasons explain why). There is no customer-confirmation signal in
+        the data, so none is used. A range that lies in the past returns an empty page. Ordered by start then id.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { name: fromUtc, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: toUtc, in: query, required: true, schema: { type: string, format: date-time }, description: Exclusive; window capped at 90 days }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Risk per appointment, content: { application/json: { schema: { $ref: '#/components/schemas/AppointmentRiskPage' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /appointments/{id}:
     get:
       tags: [Appointments]
@@ -443,6 +525,30 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /public/offers/{token}/logo:
+    get:
+      tags: [Public]
+      operationId: getPublicOfferLogo
+      summary: Logo of the business that made the offer (404 when it has none). Never cached.
+      description: Same token rules as getPublicOffer (pending, accepted or declined offers; 404 unknown, 409 revoked, 410 expired) and the same rate limit. The business id is never exposed.
+      parameters: [{ $ref: '#/components/parameters/Token' }]
+      responses:
+        '200':
+          description: The logo
+          headers:
+            ETag: { schema: { type: string }, description: Strong validator (SHA-256 of the image) }
+            Cache-Control: { schema: { type: string }, description: no-store }
+            X-Content-Type-Options: { schema: { type: string, enum: [nosniff] } }
+            Content-Disposition: { schema: { type: string, example: 'inline; filename=logo' } }
+            Referrer-Policy: { schema: { type: string, enum: [no-referrer] } }
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /public/offers/{token}/accept:
     post:
       tags: [Public]
@@ -593,6 +699,21 @@ paths:
         '200': { description: Metrics (zeros for an empty range), content: { application/json: { schema: { $ref: '#/components/schemas/Dashboard' } } } }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /insights/cancellation-patterns:
+    get:
+      tags: [Insights]
+      operationId: getCancellationPatterns
+      summary: The business's own cancellation counts by weekday, hour and service over the last 365 days. Read-only, owner and staff.
+      description: |
+        Counts use appointments whose outcome is known (cancelled, noShow, completed); confirmed ones are excluded.
+        Weekday and hour are in PKT. `weekday` always lists all seven days (Monday first); `byHour` and `byService` list
+        only buckets with data. `enoughData` is true from 5 finished appointments: show thin buckets as indicative only.
+        `topSlots` are the weekday+hour slots with the highest cancellation rate among slots with enough data. Cancellation
+        reasons are never read or summarised.
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200': { description: Patterns (zeros for a business with no history), content: { application/json: { schema: { $ref: '#/components/schemas/CancellationPatterns' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 components:
   securitySchemes:
     cookieAuth: { type: apiKey, in: cookie, name: nafaflow.auth, description: HttpOnly session cookie set by login/register }
@@ -613,6 +734,8 @@ components:
     NotFound: { description: Not found (also for resources outside the tenant), content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     Conflict: { description: State or scheduling conflict, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     Gone: { description: Offer expired, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    PayloadTooLarge: { description: Logo larger than 524288 bytes, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    UnsupportedMediaType: { description: Not a PNG, JPEG or WebP image (decided from the bytes) or not multipart/form-data, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     RateLimited: { description: Too many requests, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     ServiceUnavailable: { description: Database not ready, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
   schemas:
@@ -650,6 +773,7 @@ components:
         name: { type: string }
         timeZone: { type: string, example: Asia/Karachi }
         currency: { $ref: '#/components/schemas/Currency' }
+        logoVersion: { type: string, nullable: true, pattern: '^[0-9a-f]{16}$', description: Short content hash of the logo for cache busting; null when the business has no logo }
     BusinessIn:
       type: object
       required: [name]
@@ -844,9 +968,10 @@ components:
       properties: { reason: { type: string, minLength: 1, maxLength: 500 } }
     PublicOffer:
       type: object
-      required: [businessName, serviceName, staffName, startAtUtc, endAtUtc, expiresAtUtc, price, currency, status]
+      required: [businessName, serviceName, staffName, startAtUtc, endAtUtc, expiresAtUtc, price, currency, status, hasLogo]
       properties:
         businessName: { type: string }
+        hasLogo: { type: boolean, description: 'True when GET /public/offers/{token}/logo returns an image' }
         serviceName: { type: string }
         staffName: { type: string }
         startAtUtc: { type: string, format: date-time }
@@ -884,6 +1009,90 @@ components:
         openCaseCount: { type: integer }
         recoveredCaseCount: { type: integer }
         eligibleCaseCount: { type: integer }
+    Weekday: { type: string, enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday] }
+    RiskState: { type: string, enum: [scored, notEnoughHistory] }
+    RiskLevel: { type: string, enum: [low, medium, high] }
+    Risk:
+      type: object
+      required: [state, score, level, reasons]
+      properties:
+        state: { $ref: '#/components/schemas/RiskState' }
+        score: { type: integer, minimum: 0, maximum: 100, nullable: true, description: Null when state is notEnoughHistory }
+        level: { allOf: [{ $ref: '#/components/schemas/RiskLevel' }], nullable: true, description: 'low <25, medium 25-49, high >=50. Null when state is notEnoughHistory' }
+        reasons: { type: array, items: { type: string }, description: Terms that applied, in evaluation order, each ending in its signed points (for example "Earlier no-shows by this customer: 1 +15") }
+    AppointmentRisk:
+      type: object
+      required: [appointmentId, customerId, customerName, serviceName, staffName, startAtUtc, endAtUtc, bookedAtUtc, risk]
+      properties:
+        appointmentId: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        customerName: { type: string }
+        serviceName: { type: string }
+        staffName: { type: string }
+        startAtUtc: { type: string, format: date-time }
+        endAtUtc: { type: string, format: date-time }
+        bookedAtUtc: { type: string, format: date-time, description: When the appointment was created; start minus this is the booking lead time }
+        risk: { $ref: '#/components/schemas/Risk' }
+    AppointmentRiskPage:
+      type: object
+      required: [items, totalCount, page, pageSize]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AppointmentRisk' } }
+        totalCount: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    PatternBucket:
+      type: object
+      required: [total, cancelled, noShow, completed, cancellationRate, enoughData]
+      properties:
+        total: { type: integer, description: Finished appointments (cancelled + noShow + completed) }
+        cancelled: { type: integer }
+        noShow: { type: integer }
+        completed: { type: integer }
+        cancellationRate: { type: number, description: cancelled / total x 100, 2 decimals (0 when total is 0) }
+        enoughData: { type: boolean, description: total >= 5 }
+    WeekdayPattern:
+      allOf:
+        - { $ref: '#/components/schemas/PatternBucket' }
+        - type: object
+          required: [weekday]
+          properties: { weekday: { $ref: '#/components/schemas/Weekday' } }
+    HourPattern:
+      allOf:
+        - { $ref: '#/components/schemas/PatternBucket' }
+        - type: object
+          required: [hour]
+          properties: { hour: { type: integer, minimum: 0, maximum: 23, description: Start hour in PKT } }
+    ServicePattern:
+      allOf:
+        - { $ref: '#/components/schemas/PatternBucket' }
+        - type: object
+          required: [serviceId, serviceName]
+          properties:
+            serviceId: { type: string, format: uuid }
+            serviceName: { type: string }
+    SlotPattern:
+      type: object
+      required: [weekday, hour, total, cancelled, cancellationRate]
+      properties:
+        weekday: { $ref: '#/components/schemas/Weekday' }
+        hour: { type: integer, minimum: 0, maximum: 23 }
+        total: { type: integer }
+        cancelled: { type: integer }
+        cancellationRate: { type: number }
+    CancellationPatterns:
+      type: object
+      required: [lookbackFromUtc, asOfUtc, lookbackDays, minSample, overall, byWeekday, byHour, byService, topSlots]
+      properties:
+        lookbackFromUtc: { type: string, format: date-time }
+        asOfUtc: { type: string, format: date-time }
+        lookbackDays: { type: integer, example: 365 }
+        minSample: { type: integer, example: 5 }
+        overall: { $ref: '#/components/schemas/PatternBucket' }
+        byWeekday: { type: array, items: { $ref: '#/components/schemas/WeekdayPattern' } }
+        byHour: { type: array, items: { $ref: '#/components/schemas/HourPattern' } }
+        byService: { type: array, items: { $ref: '#/components/schemas/ServicePattern' } }
+        topSlots: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/SlotPattern' } }
     ServicePage:
       type: object
       required: [items, totalCount, page, pageSize]

@@ -1,5 +1,5 @@
--- NafaFlow upgrade 003 - customer portal: global customer accounts, per-business links, single-use invites.
--- Forward-only and additive: touches no existing table. Applied by database/Apply-Database.ps1 after schema/*.sql.
+-- NafaFlow schema 004 - customer portal: global customer accounts, per-business links, single-use invites.
+-- Forward-only and additive: touches no existing table. Applied by database/Apply-Database.ps1 in name order after 003_business_logo.sql.
 --
 -- CustomerAccounts      one global login per normalized email (a person can be a customer of several businesses)
 -- CustomerAccountLinks  links an account to ONE Customers row; (BusinessId, CustomerId) is a tenant-consistent composite FK
@@ -59,5 +59,5 @@ CREATE TABLE dbo.PortalInvites (
 CREATE UNIQUE INDEX UX_PortalInvites_TokenHash ON dbo.PortalInvites (TokenHash);
 CREATE INDEX IX_PortalInvites_Customer ON dbo.PortalInvites (BusinessId, CustomerId, UsedAtUtc, ExpiresAtUtc);
 
-INSERT INTO dbo.SchemaVersions (ScriptName) VALUES (N'003_customer_portal.sql');
+INSERT INTO dbo.SchemaVersions (ScriptName) VALUES (N'004_customer_portal.sql');
 COMMIT TRANSACTION;
