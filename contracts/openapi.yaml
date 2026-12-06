@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: NafaFlow API
-  version: 1.5.0
+  version: 1.6.0
   description: |
     NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.3 (backend-owned).
     v1.3 adds the customer portal (tag `Portal`): a third role `customer` with its own cookie `nafaflow.portal`
@@ -274,13 +274,16 @@ paths:
     get:
       tags: [Customers]
       operationId: listCustomers
+      summary: Customers by name. active=true|false filters on the customer's status; omitted lists both.
       security: [{ cookieAuth: [] }]
       parameters:
         - { $ref: '#/components/parameters/Page' }
         - { $ref: '#/components/parameters/PageSize' }
         - { $ref: '#/components/parameters/Q' }
+        - { name: active, in: query, schema: { type: boolean } }
       responses:
         '200': { description: Customers by name, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerPage' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Customers]
@@ -295,6 +298,7 @@ paths:
     put:
       tags: [Customers]
       operationId: updateCustomer
+      summary: Update a customer (owner or staff). isActive omitted keeps the current status. Deactivating is refused with 409 while the customer has upcoming confirmed appointments; history is kept.
       security: [{ cookieAuth: [], csrfHeader: [] }]
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerIn' } } } }
@@ -303,6 +307,7 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /appointments:
     get:
       tags: [Appointments]
@@ -620,7 +625,7 @@ paths:
     post:
       tags: [Customers]
       operationId: createPortalInvite
-      summary: Create a single-use customer portal invite link (owner or staff). The link is returned once and nothing is sent; the business shares it manually. Replaces any earlier unused invite. 409 if the customer already has a portal account.
+      summary: Create a single-use customer portal invite link (owner or staff). The link is returned once and nothing is sent; the business shares it manually. Replaces any earlier unused invite. 409 if the customer already has a portal account or is inactive.
       security: [{ cookieAuth: [], csrfHeader: [] }]
       parameters: [{ $ref: '#/components/parameters/Id' }]
       responses:
@@ -633,7 +638,7 @@ paths:
     get:
       tags: [Portal]
       operationId: getPortalInvite
-      summary: Public-safe invite summary (business name and the customer's first name only). Never cached.
+      summary: Public-safe invite summary (business name and the customer's first name only). Never cached. 409 when used or when the customer is inactive.
       parameters: [{ $ref: '#/components/parameters/InviteToken' }]
       responses:
         '200': { description: Invite, content: { application/json: { schema: { $ref: '#/components/schemas/PortalInvite' } } } }
@@ -645,7 +650,7 @@ paths:
     post:
       tags: [Portal]
       operationId: acceptPortalInvite
-      summary: Accept an invite. Creates the customer account, or re-uses the existing account for that email (the existing password is then required), links it to this customer and signs in. Invalid token 404, used 409, expired 410.
+      summary: Accept an invite. Creates the customer account, or re-uses the existing account for that email (the existing password is then required), links it to this customer and signs in. Invalid token 404, used 409, expired 410, customer inactive 409.
       security: [{ portalCsrfHeader: [] }]
       parameters: [{ $ref: '#/components/parameters/InviteToken' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PortalAcceptIn' } } } }
@@ -885,14 +890,16 @@ components:
         name: { type: string, minLength: 2, maxLength: 100 }
         email: { type: string, maxLength: 254 }
         phone: { type: string, maxLength: 16 }
+        isActive: { type: boolean, description: 'Omitted: new customers are active, updates keep the current status. An inactive customer keeps all history but cannot be booked (400 on customerId), added to the waitlist (400), offered a recovered slot (a pending offer is revoked on accept, 409), invited to the portal (409) and is hidden from the portal.' }
     Customer:
       type: object
-      required: [id, name, email, phone]
+      required: [id, name, email, phone, isActive]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         email: { type: string, nullable: true }
         phone: { type: string, nullable: true }
+        isActive: { type: boolean }
     AppointmentIn:
       type: object
       required: [customerId, staffId, serviceId, startAtUtc]

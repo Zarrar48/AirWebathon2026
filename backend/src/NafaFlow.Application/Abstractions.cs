@@ -62,7 +62,7 @@ public interface ICatalogService
 
 public interface ICustomerService
 {
-    Task<PageResult<CustomerDto>> ListAsync(string? q, int? page, int? pageSize, CancellationToken ct);
+    Task<PageResult<CustomerDto>> ListAsync(string? q, bool? active, int? page, int? pageSize, CancellationToken ct);
     Task<CustomerDto> CreateAsync(CustomerIn input, CancellationToken ct);
     Task<CustomerDto> UpdateAsync(Guid id, CustomerIn input, CancellationToken ct);
 }

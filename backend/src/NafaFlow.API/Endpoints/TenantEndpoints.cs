@@ -45,16 +45,16 @@ public static class TenantEndpoints
             .RequireAuthorization("Owner").WithName("updateStaff").Produces<StaffDto>();
 
         // Customers
-        secured.MapGet("/customers", async (string? q, int? page, int? pageSize, ICustomerService s, CancellationToken ct) =>
-                Results.Ok(await s.ListAsync(q, page, pageSize, ct)))
+        secured.MapGet("/customers", async (string? q, bool? active, int? page, int? pageSize, ICustomerService s, CancellationToken ct) =>
+                Results.Ok(await s.ListAsync(q, active, page, pageSize, ct)))
             .WithName("listCustomers").Produces<PageResult<CustomerDto>>();
         secured.MapPost("/customers", async (CustomerIn? body, ICustomerService s, CancellationToken ct) =>
             {
-                var created = await s.CreateAsync(body ?? new CustomerIn(null, null, null), ct);
+                var created = await s.CreateAsync(body ?? new CustomerIn(null, null, null, null), ct);
                 return Results.Created($"/api/v1/customers/{created.Id}", created);
             }).WithName("createCustomer").Produces<CustomerDto>(201);
         secured.MapPut("/customers/{id:guid}", async (Guid id, CustomerIn? body, ICustomerService s, CancellationToken ct) =>
-                Results.Ok(await s.UpdateAsync(id, body ?? new CustomerIn(null, null, null), ct)))
+                Results.Ok(await s.UpdateAsync(id, body ?? new CustomerIn(null, null, null, null), ct)))
             .WithName("updateCustomer").Produces<CustomerDto>();
 
         // Appointments

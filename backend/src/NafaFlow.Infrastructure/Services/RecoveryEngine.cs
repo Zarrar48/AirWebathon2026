@@ -153,6 +153,7 @@ public sealed class RecoveryEngine(NafaFlowDbContext db, BusinessTransaction tra
         var entries = await (from w in db.WaitlistEntries.AsNoTracking()
                              join cu in db.Customers.AsNoTracking() on w.CustomerId equals cu.Id
                              where w.BusinessId == businessId
+                                   && cu.IsActive
                                    && w.Status == WaitlistStatus.Waiting
                                    && w.ConsentToContact
                                    && w.ServiceId == slot.ServiceId

@@ -67,7 +67,7 @@ public sealed class WaitlistService(NafaFlowDbContext db, ICurrentUserAccessor c
     {
         var bid = current.Require().BusinessId;
         var v = ValidateInput(input);
-        await EnsureReferencesAsync(bid, v, ct);
+        await EnsureReferencesAsync(bid, v, requireActiveCustomer: true, ct);
 
         var now = engine.Now();
         var entity = new WaitlistEntry
@@ -98,7 +98,7 @@ public sealed class WaitlistService(NafaFlowDbContext db, ICurrentUserAccessor c
                 throw new ConflictException("Only waiting entries can be edited.");
             if (await db.RecoveryOffers.AnyAsync(o => o.WaitlistEntryId == id && o.Status == OfferStatus.Pending, ct))
                 throw new ConflictException("This entry has a pending offer and cannot be edited.");
-            await EnsureReferencesAsync(bid, v, ct);
+            await EnsureReferencesAsync(bid, v, requireActiveCustomer: entity.CustomerId != v.CustomerId, ct);
 
             entity.CustomerId = v.CustomerId; entity.ServiceId = v.ServiceId; entity.PreferredStaffId = v.PreferredStaffId;
             entity.AvailableFromUtc = v.From; entity.AvailableToUtc = v.To; entity.ConsentToContact = v.Consent;
@@ -159,10 +159,12 @@ public sealed class WaitlistService(NafaFlowDbContext db, ICurrentUserAccessor c
     }
 
     // Tenant-scoped reference checks (404 when outside the tenant), active service and staff
-    private async Task EnsureReferencesAsync(Guid bid, Valid v, CancellationToken ct)
+    private async Task EnsureReferencesAsync(Guid bid, Valid v, bool requireActiveCustomer, CancellationToken ct)
     {
-        if (!await db.Customers.AnyAsync(c => c.Id == v.CustomerId && c.BusinessId == bid, ct))
-            throw new NotFoundException("Customer not found.");
+        var customerActive = await db.Customers.AsNoTracking().Where(c => c.Id == v.CustomerId && c.BusinessId == bid)
+            .Select(c => (bool?)c.IsActive).FirstOrDefaultAsync(ct)
+            ?? throw new NotFoundException("Customer not found.");
+        if (requireActiveCustomer && !customerActive) throw new ValidationException("customerId", "This customer is inactive.");
         var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == v.ServiceId && s.BusinessId == bid, ct)
             ?? throw new NotFoundException("Service not found.");
         if (!service.IsActive) throw new ValidationException("serviceId", "This service is inactive.");
