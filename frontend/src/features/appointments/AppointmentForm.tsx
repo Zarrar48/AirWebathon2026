@@ -10,7 +10,7 @@ import { useCreateAppointment, useCustomerLookup, useServiceLookup, useStaffLook
 import { ApiError } from '@/services/http'
 import { appointmentSchema, WORK_END, WORK_START, type AppointmentForm } from '@/schemas/appointments'
 import { applyServerErrors } from '@/utils/forms'
-import { formatMoney, pktTime, pktToIso, todayPkt } from '@/utils/format'
+import { formatMoney, formatTime, pktTime, pktToIso, todayPkt } from '@/utils/format'
 
 interface Props { open: boolean; onOpenChange: (o: boolean) => void; defaultDate?: string; defaultStaffId?: string }
 
@@ -27,7 +27,7 @@ export function AppointmentFormDialog({ open, onOpenChange, defaultDate, default
   })
   const [serviceId, date, time] = useWatch({ control, name: ['serviceId', 'date', 'time'] })
   const service = services.data?.items.find((s) => s.id === serviceId)
-  const endLabel = service && date && time ? pktTime(new Date(new Date(pktToIso(date, time)).getTime() + service.durationMinutes * 60_000)) : null
+  const endLabel = service && date && time ? formatTime(new Date(new Date(pktToIso(date, time)).getTime() + service.durationMinutes * 60_000).toISOString()) : null
 
   const activeServices = services.data?.items.filter((s) => s.isActive) ?? []
   const activeStaff = staff.data?.items.filter((s) => s.isActive) ?? []

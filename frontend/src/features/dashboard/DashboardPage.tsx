@@ -7,7 +7,7 @@ import { ErrorState } from '@/components/feedback/Feedback'
 import { FormField, Input } from '@/components/forms/Fields'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useDashboard } from '@/services/queries'
-import { addDays, formatMoney, pktRange, pktShortDay, pktTime, todayPkt, weekStart } from '@/utils/format'
+import { addDays, formatMoney, pktRange, pktShortDay, pktTime, plural, todayPkt, weekStart } from '@/utils/format'
 import { useDocumentTitle } from '@/hooks'
 import { cn } from '@/utils/cn'
 
@@ -84,7 +84,7 @@ export default function DashboardPage() {
             </div>
           ) : null}
           <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard label="Confirmed booking value" value={formatMoney(data?.confirmedBookingValue ?? 0)} note={`${data?.confirmedCount ?? 0} confirmed appointments`} loading={loading} testId="metric-confirmed" />
+            <MetricCard label="Confirmed booking value" value={formatMoney(data?.confirmedBookingValue ?? 0)} note={plural(data?.confirmedCount ?? 0, 'confirmed appointment')} loading={loading} testId="metric-confirmed" />
             <MetricCard label="At risk" value={formatMoney(data?.atRiskValue ?? 0)} note="Open or offered, still recoverable" tone="brand" loading={loading} testId="metric-at-risk" />
             <MetricCard label="Recovered booking value" value={formatMoney(data?.recoveredBookingValue ?? 0)} note={`${data?.recoveredCaseCount ?? 0} slots refilled`} tone="success" badge="Estimated" loading={loading} testId="metric-recovered" />
             <MetricCard label="Realized recovered value" value={formatMoney(data?.realizedRecoveredValue ?? 0)} note="Recovered slots marked completed" badge="Realized" loading={loading} testId="metric-realized" />
@@ -94,7 +94,7 @@ export default function DashboardPage() {
               <h2 className="display text-xl font-semibold">Recovery funnel</h2>
               <p className="mt-1 text-sm text-muted">From cancellation to a refilled slot, counted by case.</p>
               <ul className="mt-5 flex flex-col gap-3" aria-label="Recovery funnel counts">
-                <FunnelRow label="Cancellations" count={data?.cancelledCount ?? 0} max={max} tone="bg-rose" />
+                <FunnelRow label="Cancellations" count={data?.cancelledCount ?? 0} max={max} tone="bg-line-strong" />
                 <FunnelRow label="Eligible for recovery" count={data?.eligibleCaseCount ?? 0} max={max} tone="bg-action" />
                 <FunnelRow label="Still open" count={data?.openCaseCount ?? 0} max={max} tone="bg-warning" />
                 <FunnelRow label="Recovered" count={data?.recoveredCaseCount ?? 0} max={max} tone="bg-success" />

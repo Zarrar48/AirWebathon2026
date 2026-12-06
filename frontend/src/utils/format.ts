@@ -60,4 +60,7 @@ export function countdown(expiresIso: string, nowMs: number): string {
   const s = Math.max(0, Math.floor((new Date(expiresIso).getTime() - nowMs) / 1000))
   return `${Math.floor(s / 60)}:${pad(s % 60)}`
 }
+/** "1 appointment" / "3 appointments" */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
 export const phoneDisplay = (p: string | null) => p ?? ''

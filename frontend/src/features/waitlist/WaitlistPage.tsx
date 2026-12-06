@@ -116,8 +116,8 @@ export default function WaitlistPage() {
   return (
     <>
       <PageHeader title="Waitlist" description="Customers who want an earlier slot. When a cancellation fits, the best match is offered first." actions={<Button icon="plus" onClick={() => { setEditing(null); setOpen(true) }}>Add to waitlist</Button>} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <div className="flex items-end"><SearchInput value={q} onChange={(v) => { setQ(v); reset() }} label="Search waitlist" placeholder="Search customer" /></div>
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="col-span-2 flex items-end sm:col-span-1"><SearchInput value={q} onChange={(v) => { setQ(v); reset() }} label="Search waitlist" placeholder="Search customer" /></div>
         <FormField label="Status">{(p) => <Select {...p} value={status} onChange={(e) => { setStatus(e.target.value as WaitlistStatus | ''); reset() }}><option value="">All statuses</option><option value="waiting">Waiting</option><option value="booked">Booked</option><option value="withdrawn">Withdrawn</option></Select>}</FormField>
         <FormField label="Service">{(p) => <Select {...p} value={serviceId} onChange={(e) => { setServiceId(e.target.value); reset() }}><option value="">All services</option>{services.data?.items.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}</FormField>
       </div>

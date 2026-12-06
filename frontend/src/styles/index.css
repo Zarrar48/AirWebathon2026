@@ -82,14 +82,14 @@
 
 /* Subtle paper grain: CSS-only, purposeful texture for hero and auth art */
 .grain {
-  background-image: radial-gradient(rgb(72 39 55 / 0.05) 1px, transparent 1px);
+  background-image: radial-gradient(rgb(65 45 58 / 0.05) 1px, transparent 1px);
   background-size: 14px 14px;
 }
 
 @keyframes nf-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes nf-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
 @keyframes nf-draw { to { stroke-dashoffset: 0; } }
-@keyframes nf-pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(117 61 88 / 0.35); } 100% { box-shadow: 0 0 0 10px rgb(117 61 88 / 0); } }
+@keyframes nf-pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(65 45 58 / 0.3); } 100% { box-shadow: 0 0 0 10px rgb(65 45 58 / 0); } }
 .nf-rise { animation: nf-rise var(--nf-dur-4) var(--nf-ease) both; }
 .nf-skeleton {
   background: linear-gradient(90deg, var(--nf-blush) 25%, var(--nf-porcelain) 50%, var(--nf-blush) 75%);

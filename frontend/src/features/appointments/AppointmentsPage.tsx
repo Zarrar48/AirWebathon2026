@@ -41,8 +41,8 @@ export default function AppointmentsPage() {
   return (
     <>
       <PageHeader title="Appointments" description="Every booking in one list. Search, filter and open any appointment for actions." actions={<Button icon="plus" onClick={() => setCreating(true)}>New appointment</Button>} />
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))]">
-        <div className="flex items-end [&>div]:max-w-none"><SearchInput value={q} onChange={(v) => { setQ(v); reset() }} label="Search appointments" placeholder="Customer, service or team member" /></div>
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))]">
+        <div className="col-span-2 flex items-end lg:col-span-1 [&>div]:max-w-none"><SearchInput value={q} onChange={(v) => { setQ(v); reset() }} label="Search appointments" placeholder="Customer, service or team member" /></div>
         <FormField label="Status">{(p) => <Select {...p} value={status} onChange={(e) => { setStatus(e.target.value as AppointmentStatus | ''); reset() }}><option value="">All statuses</option><option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option><option value="completed">Completed</option><option value="noShow">No-show</option></Select>}</FormField>
         <FormField label="Team member">{(p) => <Select {...p} value={staffId} onChange={(e) => { setStaffId(e.target.value); reset() }}><option value="">Everyone</option>{staff.data?.items.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}</FormField>
         <FormField label="From">{(p) => <Input type="date" {...p} value={from} onChange={(e) => { setFrom(e.target.value); reset() }} />}</FormField>

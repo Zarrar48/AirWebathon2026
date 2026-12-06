@@ -1,9 +1,9 @@
 import { cn } from '@/utils/cn'
 
-// Brand concept A is the default; switch ACTIVE_CONCEPT to 'b' or 'c' to compare alternatives
-const ACTIVE_CONCEPT: 'a' | 'b' | 'c' = 'a'
+// The official wave-and-arrow logo is the default. Switch ACTIVE_CONCEPT to 'concept-a' | 'concept-b' | 'concept-c' to compare the alternatives
+const ACTIVE_CONCEPT: 'official' | 'concept-a' | 'concept-b' | 'concept-c' = 'official'
 const assets = import.meta.glob('/src/assets/brand/concepts/*/*.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
-const url = (file: string) => assets[`/src/assets/brand/concepts/concept-${ACTIVE_CONCEPT}/${file}.svg`] ?? ''
+const url = (file: string) => assets[`/src/assets/brand/concepts/${ACTIVE_CONCEPT}/${file}.svg`] ?? ''
 
 export function Logo({ variant = 'horizontal', dark, className, alt = 'NafaFlow' }: { variant?: 'horizontal' | 'mark' | 'wordmark'; dark?: boolean; className?: string; alt?: string }) {
   const file = variant === 'mark' ? (dark ? 'mark-dark' : 'mark') : variant === 'horizontal' ? (dark ? 'horizontal-dark' : 'horizontal') : dark ? 'wordmark-dark' : 'wordmark'

@@ -1,18 +1,19 @@
 /* NafaFlow design tokens: single source of truth for palette, type, spacing, motion */
 :root {
-  /* Source palette (from brand image) */
-  --nf-porcelain: #f9f5f6;
-  --nf-blush: #f8e8ee;
-  --nf-accent: #fdcedf;
-  --nf-rose: #f2bed1;
+  /* Official brand palette: Porcelain, Pale Pink, Deep Plum */
+  --nf-porcelain: #faf8f7;
+  --nf-accent: #f8e0e6;
+  --nf-plum: #412d3a;
 
-  /* Derived accessible colours (contrast verified, see docs/FRONTEND.md) */
-  --nf-ink: #482737;
-  --nf-action: #753d58;
-  --nf-action-hover: #5e2f46;
-  --nf-muted: #6b4e5c;
-  --nf-border: #ddc6d0;
-  --nf-border-strong: #8f6f7e;
+  /* Tints derived from the three brand colours (contrast verified, see docs/FRONTEND.md) */
+  --nf-blush: #f9ecef; /* porcelain + pale pink, 50/50 */
+  --nf-rose: #e2cbd1; /* pale pink + 12% plum, decorative only */
+  --nf-ink: #412d3a;
+  --nf-action: #412d3a;
+  --nf-action-hover: #31222c;
+  --nf-muted: #6b5a64;
+  --nf-border: #e6ced5;
+  --nf-border-strong: #8b7e86;
   --nf-surface: #ffffff;
 
   /* Semantic */
@@ -33,9 +34,9 @@
   --nf-radius-lg: 18px;
 
   /* Shadow */
-  --nf-shadow-sm: 0 1px 2px rgb(72 39 55 / 0.06);
-  --nf-shadow-md: 0 6px 18px -6px rgb(72 39 55 / 0.16), 0 1px 2px rgb(72 39 55 / 0.06);
-  --nf-shadow-lg: 0 24px 48px -16px rgb(72 39 55 / 0.28);
+  --nf-shadow-sm: 0 1px 2px rgb(65 45 58 / 0.06);
+  --nf-shadow-md: 0 6px 18px -6px rgb(65 45 58 / 0.16), 0 1px 2px rgb(65 45 58 / 0.06);
+  --nf-shadow-lg: 0 24px 48px -16px rgb(65 45 58 / 0.28);
 
   /* Focus */
   --nf-focus: 2px solid var(--nf-ink);

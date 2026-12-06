@@ -145,10 +145,10 @@ export default function RecoveryDetailPage() {
       <PageHeader title={`${formatDay(c.startAtUtc)}, ${formatTimeRange(c.startAtUtc, c.endAtUtc)}`} description={`${c.serviceName} with ${c.staffName}. Originally booked by ${c.customerName}.`}
         actions={<><Button variant="secondary" icon="recovery" onClick={refresh} loading={caseQ.isFetching}>Refresh</Button>{active ? <Button variant="secondary" onClick={() => setClosing(true)}>Close case…</Button> : null}</>} />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <Card><p className="text-sm font-semibold text-muted">Status</p><div className="mt-2"><StatusBadge status={c.status} /></div></Card>
         <Card><p className="text-sm font-semibold text-muted">Opportunity</p><p className="display tnum mt-1 text-2xl font-semibold">{formatMoney(c.price)}</p></Card>
-        <Card><p className="text-sm font-semibold text-muted">{c.status === 'offered' ? 'Offer holds for' : 'Slot starts'}</p>
+        <Card className="col-span-2 sm:col-span-1"><p className="text-sm font-semibold text-muted">{c.status === 'offered' ? 'Offer holds for' : 'Slot starts'}</p>
           <p className="display tnum mt-1 text-2xl font-semibold">{c.status === 'offered' && c.activeOfferExpiresAtUtc ? countdown(c.activeOfferExpiresAtUtc, now) : formatDayTime(c.startAtUtc)}</p>
           {c.status === 'offered' ? <p className="mt-1 text-xs text-muted">Visual timer only. The server decides when it expires.</p> : null}
         </Card>

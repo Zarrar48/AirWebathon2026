@@ -178,8 +178,8 @@ export default function LandingPage() {
       </main>
       <footer className="bg-ink text-porcelain">
         <div className="container-nf flex flex-col gap-6 py-10 sm:flex-row sm:items-end sm:justify-between">
-          <div><Logo variant="horizontal" dark /><p className="mt-3 text-sm text-rose">Keep your revenue flowing.</p></div>
-          <div className="text-sm text-rose sm:text-right">
+          <div><Logo variant="horizontal" dark /><p className="mt-3 text-sm text-accent">Keep your revenue flowing.</p></div>
+          <div className="text-sm text-accent sm:text-right">
             <p className="flex gap-4 sm:justify-end"><Link to="/login" className="underline underline-offset-4">Log in</Link><Link to="/register" className="underline underline-offset-4">Create account</Link></p>
             <p className="mt-2 max-w-sm">Demo build for Air Webathon &rsquo;26. All demo data is synthetic.</p>
           </div>
