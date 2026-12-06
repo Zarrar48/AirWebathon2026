@@ -1,0 +1,147 @@
+# NafaFlow Frontend
+
+React 19 + TypeScript (strict) + Tailwind 4 + Vite 8 PWA for the cancellation-to-recovered-revenue demo.
+Owner: Machine 1 (frontend). Code lives in `frontend/`. This file is the handoff for QA and for the backend machine.
+
+Hard deadline: 12:00 PKT, 6 Dec 2026.
+
+## 1. What is built
+
+| Area | Routes | Notes |
+|---|---|---|
+| Public | `/` landing, `/login`, `/register`, `/offer/:token` | Landing has a live recovery panel and a calculator. Offer page is `noindex`. |
+| Workspace | `/app/dashboard`, `calendar`, `appointments`, `waitlist`, `recovery`, `recovery/:id`, `customers`, `services`, `staff`, `settings` | Sidebar on desktop, bottom nav and drawer on mobile. Owner-only actions are hidden for staff. |
+| Recovery hub | `/app/recovery`, `/app/recovery/:id` | Ranked candidates with score breakdown, one-click offer, one-time link, live status, offer history, close case. |
+| Brand | `src/assets/brand/concepts/*`, `public/icons/*` | Official logo plus three earlier concepts, favicon, PWA icons. |
+
+Not built (no API for it): WhatsApp or any message sending (NafaFlow only creates the link; the owner shares it), payments, recurring appointments, multi-location.
+
+## 2. Commands
+
+Node 22 or newer.
+
+```powershell
+cd frontend
+npm ci
+npm run dev          # http://localhost:5173
+npm run typecheck    # tsc -b
+npm run lint         # eslint .
+npm run build        # typecheck + production build into frontend/dist
+npm run preview      # serves dist on :4173 (use this to test the service worker)
+npm run icons        # regenerate logo SVGs and PWA PNGs
+```
+
+Backend hand-off: `npm ci && npm run build`, then publish `frontend/dist` to the API's `wwwroot` (the backend `Publish-NafaFlow.ps1` copies it). The app is served from `/`, calls the API at `/api/v1` on the same origin, and needs the SPA fallback to `index.html` for non-API paths.
+
+## 3. Environment
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `VITE_API_BASE_URL` | `/api/v1` | API base. Same origin in production. |
+| `VITE_USE_MOCKS` | `false` | Dev-only stateful synthetic API (MSW). A production build throws if this is `true`. |
+| `VITE_PROXY_TARGET` | `http://localhost:5080` | Vite dev server proxy for `/api`. |
+
+Copy `frontend/.env.example` to `frontend/.env.local`. `.env.local` is git-ignored.
+
+### Running against the real API
+
+1. Create a scratch database and apply `database/Apply-Database.ps1` to it.
+2. Start the API with `NafaFlow__DemoSeedEnabled=true`, a seed owner email and password, and `NafaFlow__PublicBaseUrl=http://localhost:5173` so offer links point at the dev server.
+3. `VITE_USE_MOCKS=false`, `npm run dev`, sign in with the seeded owner. Seed data: Rose & Co Studio, services Facial and Hair Styling, staff Ayesha and Sana, customers A to D, and a waitlist where D has no consent.
+
+## 4. Source layout
+
+```
+src/
+  features/<area>/   pages and feature components
+  components/{ui,forms,feedback,brand}
+  services/          http.ts (CSRF, ApiError), api.ts (endpoints), queries.ts (keys, hooks, invalidation)
+  types/api.ts       DTOs mirroring contracts/openapi.yaml v1.0
+  schemas/           zod schemas for forms
+  styles/            tokens.css (single source for design tokens), index.css
+  mocks/             MSW handlers, dev only
+  sw.ts              service worker
+```
+
+## 5. Brand and palette
+
+Official palette (supplied brand sheet):
+
+| Name | Hex | Token |
+|---|---|---|
+| Porcelain | `#FAF8F7` | `--nf-porcelain`, `bg-porcelain` |
+| Pale Pink | `#F8E0E6` | `--nf-accent`, `bg-accent` |
+| Deep Plum | `#412D3A` | `--nf-ink` and `--nf-action` |
+
+Derived from those three: `blush #F9ECEF`, `rose #E2CBD1` (decoration only), `muted #6B5A64`, `border #E6CED5`, `border-strong #8B7E86`, `action-hover #31222C`, `surface #FFFFFF`.
+Semantic (functional, outside the brand palette): success `#176747`, danger `#A52F43`, warning `#805015`, each with a soft background.
+
+This replaced the first palette (`#F9F5F6`, `#F8E8EE`, `#FDCEDF`, `#F2BED1`, `#482737`, `#753D58`). Token names are unchanged, so no component hard-codes a colour. One consequence: ink and action are now the same plum, so links and primary buttons are told apart by underline, weight and shape rather than hue.
+
+### Contrast (WCAG 2.x, computed)
+
+| Foreground on background | Ratio |
+|---|---|
+| Plum on white / porcelain / blush / pale pink | 12.64 / 11.94 / 11.00 / 10.11 |
+| Muted on white / porcelain / blush / pale pink | 6.42 / 6.06 / 5.59 / 5.13 |
+| Border-strong on white / porcelain (input borders, needs 3) | 3.87 / 3.66 |
+| White on plum, white on action-hover | 12.64, 15.05 |
+| Porcelain on plum, pale pink on plum | 11.94, 10.11 |
+| Success / danger / warning on white | 6.85 / 6.80 / 6.83 |
+| Success / danger / warning on pale pink | 5.48 / 5.44 / 5.46 |
+| Success / danger / warning on their soft backgrounds | 5.93 / 5.74 / 5.88 |
+
+### Logo
+
+`src/assets/brand/concepts/official/` is the default (`Logo.tsx`, `ACTIVE_CONCEPT`). It is a redraw as vector of the supplied wave-and-arrow logo, not a pixel trace, so check it against the original artwork. Variants: horizontal, stacked wordmark, mark, each light, dark and mono; favicon; PWA and maskable icons. The wordmark is Montserrat SemiBold converted to outlines (SIL OFL). `concept-a`, `concept-b` and `concept-c` are the earlier alternatives, recoloured to the new palette and kept for comparison. Everything is produced by `npm run icons`.
+
+## 6. API integration
+
+- Contract: `contracts/openapi.yaml` and `docs/DEVELOPMENT_CONTRACT.md`, v1.0.
+- Auth is the `nafaflow.auth` cookie. CSRF: `GET /auth/csrf`, then `X-CSRF-TOKEN` on every write. The token is kept in memory and reset after login, register and logout.
+- Errors are Problem Details. Field errors (`errors: { field: [..] }`) are mapped onto form fields; everything else shows `detail`.
+- All displayed times are PKT (UTC+5, no DST). Local date and time inputs are converted to UTC on send.
+- `offerUrl` is returned once. The UI shows it once, in component state, and never stores it.
+- Public offer (`/offer/:token`) and auth routes do not trigger the global 401 handler.
+- Mutations are never retried automatically. Unknown API routes return Problem 404 and render as an error state, not as the SPA.
+
+## 7. Security and privacy
+
+No tokens in `localStorage` or `sessionStorage`. Offer URL and customer data are not cached by the service worker (it never touches `/api` or `/offer`). Offer page is `noindex`. Redirect targets after login are restricted to `/app...`. No third-party scripts, fonts or analytics. Production build refuses mock mode and contains no MSW code.
+
+## 8. PWA
+
+`vite-plugin-pwa` `injectManifest` with `src/sw.ts`: precache of hashed assets, icons and `offline.html`; network-first navigations with offline fallback; update prompt (`registerType: 'prompt'`). Manifest theme `#412D3A`, background `#FAF8F7`, 192, 512 and maskable icons. Installability needs HTTPS or localhost.
+
+## 9. Accessibility and responsiveness
+
+Radix dialogs and menus, labelled fields with `aria-describedby` errors, focus moved to the first invalid field, status shown with icon and text as well as colour, scrollable tables are keyboard-focusable regions, `prefers-reduced-motion` honoured, skip link, 44 px touch targets.
+
+## 10. Verification evidence
+
+Done in the in-app browser (Chromium) on the dev server:
+
+- `npm run typecheck`, `npm run lint` and `npm run build` pass. Main chunk about 458 kB, 124 kB gzip. `npm audit --omit=dev`: 0 vulnerabilities.
+- **Against the real API** (seeded local database): sign-in with CSRF; dashboard; create appointment (201); create waitlist entry; cancel appointment, which opens a recovery case; ranked candidates (Customer B 93, Customer C 71, Customer D excluded for no consent); create offer; open the public link in a second tab; accept (booking reference shown); reload shows the booked state; dashboard then shows recovered value PKR 3,000. Server validation (`availableToUtc` must be in the future) and a bad login return the Problem shape the UI expects.
+- **Against the dev mock**: the same flow, plus expired, declined, already-taken and network-failure states of the offer page.
+- **Layout**: no horizontal page overflow on any workspace route, the landing page or the offer page at 320, 390, 768, 1024, 1440 and 1920 px (checked by script and by screenshots).
+
+## 11. Skills and tools actually used
+
+Project skills written for this work (in `.claude/skills/`): `nafa-frontend-premium-ui`, `nafa-react-architecture`, `nafa-design-system`, `nafa-svg-branding`, `nafa-motion-pwa`. They record the conventions above.
+
+Tools: the in-app browser pane for visual and network checks; `sharp` for icon rasterising; `opentype.js` with `@fontsource/montserrat` to outline the wordmark; a small script for contrast ratios. Not used because unavailable in this environment: Playwright MCP, Context7, third-party Claude plugins.
+
+## 12. Known gaps and deviations
+
+1. **Default dashboard range is "Next 7 days", not the current week.** The demo data sits on the next business day, so the current week showed zeros. "This week" is one click away.
+2. **Service worker not exercised.** The in-app browser cannot register one (a trivial probe worker failed too). Build output and precache list are correct; install, offline and update still need a check in desktop Chrome with `npm run build && npm run preview`.
+3. **No unit or e2e tests in `frontend/`.** The test machine owns them. Stable hooks: `data-testid` `appointment-create`, `appointment-cancel`, `waitlist-create`, `recovery-candidates`, `offer-create`, `offer-copy`, `offer-accept`, `offer-decline`, `metric-confirmed`, `metric-at-risk`, `metric-recovered`, `metric-realized`, `metric-rate`, `metric-lost`, `metric-cancelled`.
+4. **Cross-tab or private-window offer acceptance** works only against the real API. The mock keeps state in memory per page load.
+5. **Waitlist table scrolls horizontally between 768 and about 1100 px.** It is inside a labelled, focusable scroll region, so nothing is cut off, but it is not as tidy as the other tables.
+6. **Date inputs are tight at 320 px** in the appointments filters (the `mm/dd/yyyy` placeholder is clipped by the picker icon).
+7. **Console shows one 401** on first load while signed out. It is the session probe (`GET /auth/me`) and is expected.
+8. **Logo is a vector redraw** of the supplied image, so curves differ slightly from the original artwork.
+9. **Headings use a serif display stack**, while the supplied wordmark is a geometric sans. Say if headings should follow the wordmark.
+10. **Dev dependency audit:** 4 moderate findings in `workbox-build` through `glob`. They affect only the build tool, not shipped code.
+11. **Staff role** is enforced in the UI by hiding owner-only actions; the real-API pass was done as the owner. Server-side 403s still surface as an error message.

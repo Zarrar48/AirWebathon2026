@@ -41,7 +41,7 @@ export function DataTable<T>({ columns, rows, rowKey, caption }: Props<T>) {
     )
   }
   return (
-    <div className="scroll-x rounded-lg border border-line bg-surface shadow-sm">
+    <div className="scroll-x rounded-lg border border-line bg-surface shadow-sm" role="region" aria-label={caption} tabIndex={0}>
       <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
