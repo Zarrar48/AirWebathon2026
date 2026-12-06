@@ -86,7 +86,7 @@ export default function DashboardPage() {
           <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard label="Confirmed booking value" value={formatMoney(data?.confirmedBookingValue ?? 0)} note={plural(data?.confirmedCount ?? 0, 'confirmed appointment')} loading={loading} testId="metric-confirmed" />
             <MetricCard label="At risk" value={formatMoney(data?.atRiskValue ?? 0)} note="Open or offered, still recoverable" tone="brand" loading={loading} testId="metric-at-risk" />
-            <MetricCard label="Recovered booking value" value={formatMoney(data?.recoveredBookingValue ?? 0)} note={`${data?.recoveredCaseCount ?? 0} slots refilled`} tone="success" badge="Estimated" loading={loading} testId="metric-recovered" />
+            <MetricCard label="Recovered booking value" value={formatMoney(data?.recoveredBookingValue ?? 0)} note={`${plural(data?.recoveredCaseCount ?? 0, 'slot')} refilled`} tone="success" badge="Estimated" loading={loading} testId="metric-recovered" />
             <MetricCard label="Realized recovered value" value={formatMoney(data?.realizedRecoveredValue ?? 0)} note="Recovered slots marked completed" badge="Realized" loading={loading} testId="metric-realized" />
           </section>
           <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

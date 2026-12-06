@@ -1,4 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="NafaFlow"><rect x="1.5" y="1.5" width="61" height="61" rx="15" fill="#412D3A" stroke="#F8E0E6" stroke-width="3"/><g transform="translate(12 18.67)"><g transform="translate(-3.43 -2.29) scale(0.38095)">
-  <path d="M63 47C65 60 69 64 79 64C91 64 97 44 101 30" transform="translate(-6 -6)" stroke="#F8E0E6" stroke-opacity="1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M44 64C26 72 12 56 16 40C20 22 42 14 52 32C60 46 62 66 76 69C92 71 98 46 103 32" stroke="#FAF8F7" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M108.37 14.87L113.91 34.63L92.09 27.37Z" fill="#FAF8F7" stroke="#FAF8F7" stroke-width="3" stroke-linejoin="round"/></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title">
+  <title id="title">NafaFlow app icon</title>
+  <rect width="512" height="512" rx="114.48" fill="#F8E0E6"/>
+  <rect x="19.08" y="19.08" width="473.84" height="473.84" rx="95.4" fill="#412D3A"/>
+  <path fill="#F8E0E6" d="M271.08 305.69C273.36 298.3 295.58 295.2 303.55 283.09C320.77 256.97 341.14 163.39 386.92 180.07C384.53 192.24 372.96 202.38 368.27 214.23C361.72 230.75 354.24 246.43 346.5 262.44C335.72 284.73 328.88 310.46 299.88 312.97C289.75 313.86 279.54 311.45 271.08 305.69Z"/>
+  <path fill="none" stroke="#FFFFFF" stroke-width="28.22" stroke-linejoin="round" d="M261.95 267.45C248.38 245.84 232.16 212.18 215.25 194.43C190.2 168.12 150.92 167.85 125.16 193.13C107.78 210.21 78.72 273.36 70.46 297.85C63.55 318.39 64.53 347 89.81 353.93C104.44 357.95 117.88 350.64 126.7 339.16C139.76 322.21 151.19 291.01 160.91 270.91C167.14 258.02 176.79 235.06 195.3 242.96C207.05 247.97 215.99 269.29 222.25 280.12C239.42 309.82 257.34 348.73 296.62 350.86C307.13 351.44 317.54 349.61 327.15 345.23C336.51 340.96 344.57 334.25 351.09 326.34C359.66 315.96 366.1 303.88 371.59 291.63L421.84 179.68"/>
+  <path fill="#FFFFFF" d="M250.14 274.64C258.74 288.77 275.74 292.27 289.8 284.16C300.12 275.22 289.72 280.15 280.67 270.12C278.89 268.13 277.36 265.97 275.93 263.73C275.33 262.79 274.77 261.82 274.18 260.87C274.06 260.66 273.64 260.04 273.77 260.25L271.7 256.86L248.07 271.25Z"/>
+  <path fill="#FFFFFF" d="M446.21 123.74L377.16 162.58L458.98 207.11Z"/>
+</svg>

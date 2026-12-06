@@ -93,7 +93,14 @@ This replaced the first palette (`#F9F5F6`, `#F8E8EE`, `#FDCEDF`, `#F2BED1`, `#4
 
 ### Logo
 
-`src/assets/brand/concepts/official/` is the default (`Logo.tsx`, `ACTIVE_CONCEPT`). It is a redraw as vector of the supplied wave-and-arrow logo, not a pixel trace, so check it against the original artwork. Variants: horizontal, stacked wordmark, mark, each light, dark and mono; favicon; PWA and maskable icons. The wordmark is Montserrat SemiBold converted to outlines (SIL OFL). `concept-a`, `concept-b` and `concept-c` are the earlier alternatives, recoloured to the new palette and kept for comparison. Everything is produced by `npm run icons`.
+The supplied artwork is used as is: `frontend/src/assets/brand/source/NafaFlow-logo.svg`, `NafaFlow-mark.svg` and `NafaFlow-app-icon.svg`. `npm run icons` reads those three files and derives the rest into `src/assets/brand/concepts/official/` (the default, chosen in `Logo.tsx` by `ACTIVE_CONCEPT`):
+
+- horizontal, mark: the supplied files (light), plus `-dark` (plum recoloured to porcelain, for plum panels) and `-mono` (one ink, ribbon as a 28% tint);
+- stacked wordmark: the supplied mark and wordmark paths recomposed, light and dark;
+- favicon and `pwa-icon`: the supplied app icon (plum tile, Pale Pink ring, white mark);
+- `pwa-maskable` and `apple-touch`: full-bleed plum with the same glyph scaled into the safe zone, because the OS applies its own mask (and iOS paints transparent corners black).
+
+PNGs in `public/icons` (192, 512, maskable 512, Apple 180, favicon 32) are rasterised from those SVGs. `concept-a|b|c` are my earlier alternatives, recoloured to the new palette and kept for comparison only; they use Montserrat SemiBold outlines (SIL OFL).
 
 ## 6. API integration
 
@@ -141,7 +148,7 @@ Tools: the in-app browser pane for visual and network checks; `sharp` for icon r
 5. **Waitlist table scrolls horizontally between 768 and about 1100 px.** It is inside a labelled, focusable scroll region, so nothing is cut off, but it is not as tidy as the other tables.
 6. **Date inputs are tight at 320 px** in the appointments filters (the `mm/dd/yyyy` placeholder is clipped by the picker icon).
 7. **Console shows one 401** on first load while signed out. It is the session probe (`GET /auth/me`) and is expected.
-8. **Logo is a vector redraw** of the supplied image, so curves differ slightly from the original artwork.
+8. **Dark, mono and stacked logo variants are derived** by recolouring or recomposing the supplied SVGs. They are not separate artwork from the designer, so have them confirmed.
 9. **Headings use a serif display stack**, while the supplied wordmark is a geometric sans. Say if headings should follow the wordmark.
 10. **Dev dependency audit:** 4 moderate findings in `workbox-build` through `glob`. They affect only the build tool, not shipped code.
 11. **Staff role** is enforced in the UI by hiding owner-only actions; the real-API pass was done as the owner. Server-side 403s still surface as an error message.

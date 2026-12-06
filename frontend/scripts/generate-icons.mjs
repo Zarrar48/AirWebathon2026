@@ -1,7 +1,7 @@
 // Generates the NafaFlow brand assets (SVG) and rasterises the PWA icons with sharp.
-//  - "official": the supplied wave-and-arrow logo, redrawn as vector (default, drives favicon + PWA icons)
+//  - "official": the supplied logo, mark and app icon (src/assets/brand/source), used as is, with derived dark/mono/stacked variants (default, drives favicon + PWA icons)
 //  - concept-a/b/c: the three alternative concepts from the first brand exploration, recoloured to the new palette
-// The wordmark is Montserrat SemiBold (SIL OFL) converted to outlines so SVGs never depend on installed fonts.
+// The alternative concepts use Montserrat SemiBold (SIL OFL) converted to outlines so SVGs never depend on installed fonts.
 // Run: npm run icons
 import { mkdir, writeFile, copyFile, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -45,91 +45,55 @@ const wordmarkPath = (text, size, x, baseline, fill, anchor = 'start') => {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Official mark. Drawn in a 125 x 90 box; its visual bounds are about x 9..114, y 6..76.
-// One continuous plum stroke: a loop on the left, a diagonal fall, a valley, then a rise into an arrow.
-// A Pale Pink ribbon trails the rising strand.
-const OFFICIAL_BOUNDS = { x: 9, y: 6, w: 105, h: 70 }
-function officialMark({ stroke, ribbon, ribbonOpacity = 1, weight = 10 }) {
-  const end = { x: 103, y: 31 } // end of the stroke, centre of the arrowhead base
-  const u = { x: 0.316, y: -0.949 } // direction of travel at the end
-  const p = { x: 0.949, y: 0.316 } // perpendicular
-  const tip = { x: end.x + u.x * 17, y: end.y + u.y * 17 }
-  const hw = 11.5
-  const a = { x: end.x + p.x * hw, y: end.y + p.y * hw }
-  const b = { x: end.x - p.x * hw, y: end.y - p.y * hw }
-  const arrow = `M${r(tip.x)} ${r(tip.y)}L${r(a.x)} ${r(a.y)}L${r(b.x)} ${r(b.y)}Z`
-  return `
-  <path d="M63 47C65 60 69 64 79 64C91 64 97 44 101 30" transform="translate(-6 -6)" stroke="${ribbon}" stroke-opacity="${ribbonOpacity}" stroke-width="${weight - 3}" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M44 64C26 72 12 56 16 40C20 22 42 14 52 32C60 46 62 66 76 69C92 71 98 46 103 32" stroke="${stroke}" stroke-width="${weight}" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="${arrow}" fill="${stroke}" stroke="${stroke}" stroke-width="3" stroke-linejoin="round"/>`
-}
-// Places a mark body so its visual bounds start at (x, y) and are `width` wide. Returns { svg, height }.
-function placeOfficial(body, x, y, width) {
-  const s = width / OFFICIAL_BOUNDS.w
-  return { svg: group(body, `translate(${r(x - OFFICIAL_BOUNDS.x * s)} ${r(y - OFFICIAL_BOUNDS.y * s)}) scale(${r(s * 1000) / 1000})`), height: OFFICIAL_BOUNDS.h * s }
-}
+// Official logo set. The supplied artwork in src/assets/brand/source/ is the source of truth and is
+// never redrawn here. Dark, mono and stacked variants and the PWA icons are derived from it.
+const sourceDir = join(root, 'src/assets/brand/source')
+const PLUM = '#412D3A'
+const PINK = '#F8E0E6'
 
-const officialThemes = {
-  light: { stroke: P.plum, ribbon: P.pink, wordmark: P.plum },
-  dark: { stroke: P.porcelain, ribbon: P.pink, wordmark: P.porcelain },
-  mono: { stroke: P.plum, ribbon: P.plum, ribbonOpacity: 0.28, wordmark: P.plum },
-}
-
-function officialFiles() {
+async function officialFiles() {
+  const logo = await readFile(join(sourceDir, 'NafaFlow-logo.svg'), 'utf8')
+  const mark = await readFile(join(sourceDir, 'NafaFlow-mark.svg'), 'utf8')
+  const icon = await readFile(join(sourceDir, 'NafaFlow-app-icon.svg'), 'utf8')
   const files = {}
-  const MARK_W = 88
-  const FONT = 58
-  const GAP = 16
-  const PAD = 3
-  const word = textOutline('NafaFlow', FONT)
-  const capH = FONT * (font.tables.os2.sCapHeight / font.unitsPerEm)
-  const markH = (OFFICIAL_BOUNDS.h * MARK_W) / OFFICIAL_BOUNDS.w
-  const H = Math.round(markH + PAD * 2)
-  const W = Math.round(PAD + MARK_W + GAP + word.width + PAD)
-  const baseline = PAD + markH / 2 + capH / 2
 
-  for (const [name, t] of Object.entries(officialThemes)) {
-    const suffix = name === 'light' ? '' : `-${name}`
-    const body = officialMark(t)
-    const placed = placeOfficial(body, PAD, PAD, MARK_W)
-    const wm = wordmarkPath('NafaFlow', FONT, PAD + MARK_W + GAP, baseline, t.wordmark)
-    files[`horizontal${suffix}.svg`] = svg(`0 0 ${W} ${H}`, placed.svg + wm.svg, 'role="img" aria-label="NafaFlow"')
-    files[`mark${suffix}.svg`] = svg('0 0 105 70', placeOfficial(body, 0, 0, 105).svg, 'role="img" aria-label="NafaFlow mark"')
-  }
-  files['mark-light.svg'] = files['mark.svg']
+  // Recolours: dark = for plum backgrounds, mono = one ink with the ribbon as a tint of it
+  const dark = (src) => src.replaceAll(PLUM, P.porcelain)
+  const mono = (src) => src.replaceAll(`fill="${PINK}"`, `fill="${PLUM}" fill-opacity="0.28"`)
 
-  // Stacked lockup: mark above, wordmark centred below
-  for (const name of ['light', 'dark']) {
-    const t = officialThemes[name]
-    const size = 44
-    const SW = Math.ceil(textOutline('NafaFlow', size).width + 24)
-    const stackMarkW = 120
-    const m = placeOfficial(officialMark(t), (SW - stackMarkW) / 2, 6, stackMarkW)
-    const cap = size * (font.tables.os2.sCapHeight / font.unitsPerEm)
-    const baseY = 6 + m.height + 20 + cap
-    const wm = wordmarkPath('NafaFlow', size, SW / 2, baseY, t.wordmark, 'middle')
-    files[name === 'light' ? 'wordmark.svg' : 'wordmark-dark.svg'] = svg(`0 0 ${SW} ${Math.ceil(baseY + 10)}`, m.svg + wm.svg, 'role="img" aria-label="NafaFlow"')
-  }
+  files['horizontal.svg'] = logo
+  files['horizontal-dark.svg'] = dark(logo)
+  files['horizontal-mono.svg'] = mono(logo)
+  files['mark.svg'] = mark
+  files['mark-light.svg'] = mark
+  files['mark-dark.svg'] = dark(mark)
+  files['mark-mono.svg'] = mono(mark)
 
-  // Favicon / app icon: plum tile with a Pale Pink halo, porcelain mark (heavier stroke so it survives 16px)
-  const tileMark = (width, weight) => placeOfficial(officialMark({ stroke: P.porcelain, ribbon: P.pink, weight }), 0, 0, width)
-  const fav = tileMark(40, 13)
-  const favX = (64 - 40) / 2
-  const favY = (64 - fav.height) / 2
-  files['favicon.svg'] = svg(
-    '0 0 64 64',
-    `<rect x="1.5" y="1.5" width="61" height="61" rx="15" fill="${P.plum}" stroke="${P.pink}" stroke-width="3"/>` +
-      group(fav.svg, `translate(${r(favX)} ${r(favY)})`),
-    'role="img" aria-label="NafaFlow"',
-  )
+  // Stacked lockup: the same mark and wordmark paths, mark above, wordmark centred below
+  const markGroup = logo.match(/<g id="mark">[\s\S]*?<\/g>/)[0]
+  const wordPath = logo.match(/<path id="wordmark"[\s\S]*?\/>/)[0]
+  const stacked = (recolour) =>
+    recolour(
+      svg(
+        '0 0 760 340',
+        `<g transform="translate(${r(380 - 141 * 1.2)} ${r(10 - 12 * 1.2)}) scale(1.2)">${markGroup}</g>` +
+          `<g transform="translate(-263.5 183.15)">${wordPath}</g>`,
+        'role="img" aria-label="NafaFlow"',
+      ),
+    )
+  files['wordmark.svg'] = stacked((x) => x)
+  files['wordmark-dark.svg'] = stacked(dark)
 
-  // PWA icons: full-bleed plum; "any" icon is generous, maskable keeps the glyph inside the 80% safe zone
-  const pwa = (width) => {
-    const m = tileMark(width, 11)
-    return group(m.svg, `translate(${r((64 - width) / 2)} ${r((64 - m.height) / 2)})`)
-  }
-  files['pwa-icon.svg'] = svg('0 0 64 64', `<rect width="64" height="64" fill="${P.plum}"/>${pwa(42)}`)
-  files['pwa-maskable.svg'] = svg('0 0 64 64', `<rect width="64" height="64" fill="${P.plum}"/>${pwa(33)}`)
+  // App icon and favicon: the supplied tile as is (plum tile, Pale Pink ring, white mark)
+  files['favicon.svg'] = icon
+  files['pwa-icon.svg'] = icon
+
+  // Full-bleed plum for maskable and Apple icons (the OS applies its own mask), glyph scaled into the safe zone
+  const glyph = icon.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/<title[\s\S]*?<\/title>/, '').replace(/<rect[^>]*\/>/g, '')
+  const fullBleed = (scale) =>
+    svg('0 0 512 512', `<rect width="512" height="512" fill="${PLUM}"/><g transform="translate(256 256) scale(${scale}) translate(-258 -244)">${glyph}</g>`)
+  files['pwa-maskable.svg'] = fullBleed(0.8)
+  files['apple-touch.svg'] = fullBleed(0.9)
   return files
 }
 
@@ -208,7 +172,7 @@ async function writeSet(dirName, files) {
 async function main() {
   await mkdir(join(publicDir, 'icons'), { recursive: true })
 
-  await writeSet('official', officialFiles())
+  await writeSet('official', await officialFiles())
   for (const key of ['A', 'B', 'C']) await writeSet(`concept-${key.toLowerCase()}`, altFiles(key))
 
   // The official logo drives favicon and PWA icons
@@ -219,7 +183,7 @@ async function main() {
   await raster(join(o, 'pwa-icon.svg'), 'icon-192.png', 192)
   await raster(join(o, 'pwa-icon.svg'), 'icon-512.png', 512)
   await raster(join(o, 'pwa-maskable.svg'), 'maskable-512.png', 512)
-  await raster(join(o, 'pwa-icon.svg'), 'apple-touch-icon.png', 180)
+  await raster(join(o, 'apple-touch.svg'), 'apple-touch-icon.png', 180)
   await raster(join(o, 'favicon.svg'), 'favicon-32.png', 32)
   console.log('Brand assets and icons generated')
 }

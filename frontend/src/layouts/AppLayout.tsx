@@ -130,7 +130,7 @@ export default function AppLayout() {
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-porcelain/95 px-4 py-2 pt-safe backdrop-blur sm:px-6">
         <div className="flex items-center gap-2">
           {!desktop ? <IconButton icon="menu" label="Open menu" onClick={() => setMenuOpen(true)} /> : null}
-          {!desktop ? <Logo variant="mark" className="size-8" alt="NafaFlow" /> : null}
+          {!desktop ? <Logo variant="mark" className="h-7 w-auto" alt="NafaFlow" /> : null}
           <p className="hidden text-sm text-muted sm:block">{formatLongDay(new Date().toISOString())} <span className="text-xs">· PKT</span></p>
         </div>
         <UserMenu />
