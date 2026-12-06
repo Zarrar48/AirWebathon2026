@@ -122,7 +122,7 @@ No tokens in `localStorage` or `sessionStorage`. Offer URL and customer data are
 
 ## 9. Accessibility and responsiveness
 
-Radix dialogs and menus, labelled fields with `aria-describedby` errors, focus moved to the first invalid field, status shown with icon and text as well as colour, scrollable tables are keyboard-focusable regions, `prefers-reduced-motion` honoured, skip link, 44 px touch targets.
+Radix dialogs and menus, labelled fields with `aria-describedby` errors, focus moved to the first invalid field, status shown with icon and text as well as colour, scrollable tables are keyboard-focusable regions, `prefers-reduced-motion` honoured, skip link. Control height is 40 px on phones and smaller on desktop after the redesign (see section 13, gap 14).
 
 ## 10. Verification evidence
 
@@ -152,3 +152,39 @@ Tools: the in-app browser pane for visual and network checks; `sharp` for icon r
 9. **Headings use a serif display stack**, while the supplied wordmark is a geometric sans. Say if headings should follow the wordmark.
 10. **Dev dependency audit:** 4 moderate findings in `workbox-build` through `glob`. They affect only the build tool, not shipped code.
 11. **Staff role** is enforced in the UI by hiding owner-only actions; the real-API pass was done as the owner. Server-side 403s still surface as an error message.
+
+Items 5 and 6 describe the pre-redesign UI. The date inputs they mention were replaced by the custom date picker, and the waitlist table was not re-checked between 768 and 1100 px.
+
+## 13. Redesign pass (6 December 2026)
+
+Branch `feature/frontend-redesign`, local only (not pushed). Routes, API calls and the `data-testid` hooks are unchanged.
+
+**Look.** Same palette. Corner radii are 2 px (inputs, chips) and 4 px (cards, dialogs, menus); nothing is pill-shaped. Root font size is 16 px on phones, 15 px from 640 px and 14 px from 1024 px, so more fits on a screen. Fonts are Source Serif 4 (display) and Instrument Sans (UI), self-hosted latin subsets in `src/assets/fonts`, included in the precache. Desktop uses a plum sidebar; phones use a bottom bar.
+
+**Motion.** CSS entrances keyed by section (`nf-route`, `nf-stagger`, `nf-pop`), open and close animations for dialogs and drawers, a route progress bar, an animated sample day on the landing page and on the sign-in/register panel. Everything respects reduced motion. The old route-level `AnimatePresence` is gone; it was the cause of the flicker when switching pages.
+
+**Custom controls** (`src/components/forms`): `Select` (Radix, with a designed empty and loading state), `DatePicker` (popover calendar), `TimePicker` (analog clock in a modal: hour, minute, OK/Cancel, honours min, max and a 15-minute grid), `Checkbox`. React Hook Form adapters: `RhfSelect`, `RhfDate`, `RhfTime`. No native select, date or time inputs remain, so any browser test that uses `selectOption` or fills a date input has to change to click the control and the option.
+
+**Live updates.** `src/services/realtime.ts` connects to the SignalR hub `/hubs/live` (cookie auth, one group per business) and refetches the matching queries when it receives `changed` with a `topic`. The header shows "Live" only while connected. Without the hub the app behaves as before; a 405 on the negotiate request in the console is expected until the backend hub is deployed.
+
+**Business logo.** The owner can upload, replace or remove the logo in Settings, and it shows in the sidebar and on the public offer page. These parts appear only when the API reports `logoVersion` (workspace) or `hasLogo` (offer), so nothing is shown that the backend cannot serve.
+
+**Public offer page.** Ticket-style card with an optional logo. The booking reference now uses the last 8 hex characters of the appointment id; the first 8 of a time-ordered id are almost the same for bookings made close together.
+
+### Verification (in-app browser, local API, seeded demo tenant)
+
+- `npm run typecheck`, `npm run lint` and `npm run build` pass. Main chunk 449 kB, 123 kB gzip.
+- The whole flow was re-run through the redesigned screens: cancel, recovery case, ranked candidates (Customer B first, Customer D excluded), create offer, accept on the public page, then the dashboard shows PKR 3,000 recovered and the waitlist entry shows "Not active".
+- No horizontal overflow at 320 px on any workspace route, the landing page, sign-in, register and the offer page. One real overflow was found and fixed (the pricing card button on the landing page). Spot checks by screenshot at 768 (dashboard), 1024 (appointments), 1440 and 1920 (landing).
+- Keyboard: from the Add to waitlist dialog, the clock picker works with keys only (open, arrows across the enabled numbers, Enter, tab to OK). The value is committed and focus returns to the trigger. A bug was found and fixed here: focus was lost after choosing the hour.
+- Escape on a dropdown inside a dialog closes only the dropdown. Cancel on the clock leaves the dialog open.
+- All ten listed hooks (`appointment-create`, `appointment-cancel`, `waitlist-create`, `recovery-candidates`, `offer-create`, `offer-copy`, `offer-accept`, `offer-decline`, `metric-recovered`, `metric-at-risk`) are present in the source.
+
+### Gaps from the redesign
+
+12. **Live updates not verified against a real hub.** The backend hub was still being built when this was written.
+13. **Logo upload, replace and remove not verified end to end**, for the same reason.
+14. **Controls are smaller than the 44 px target** in the master prompt: 40 px on phones, 37.5 px from 640 px and 35 px from 1024 px, because the root font size is smaller. This was chosen on purpose for density. The phone bottom bar is 56 px.
+15. **Screen readers not tested** with the new pickers. They use Radix roles, labelled buttons and `aria-pressed`, and keyboard use was checked as above.
+16. **No customer portal and no cancellation-risk badges in the UI yet.** Both depend on backend work that is not merged.
+17. **Service worker still not verified** (same limit as gap 2).

@@ -61,10 +61,13 @@ export function TimePicker({ id, value, onChange, onBlur, min = '00:00', max = '
     setOpen(o)
   }
 
+  // The dial buttons remount when the mode changes, so keyboard focus is handed to the new selection explicitly
+  const focusDial = (n: number) => requestAnimationFrame(() => dialRef.current?.querySelector<HTMLButtonElement>(`[data-n="${n}"]`)?.focus())
+
   const pickHour = (h: number) => {
     if (!hourOk(h, period)) return
     const mi = minuteOk(minute, h) ? minute : firstMinute(h, period)
-    setHour12(h); setMinute(mi); setMode('minute'); aim(mi * 6)
+    setHour12(h); setMinute(mi); setMode('minute'); aim(mi * 6); focusDial(mi)
   }
   const pickMinute = (m: number) => {
     if (!minuteOk(m)) return

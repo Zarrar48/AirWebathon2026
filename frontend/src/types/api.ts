@@ -61,6 +61,8 @@ export interface PublicOffer {
   businessName: string; serviceName: string; staffName: string
   startAtUtc: string; endAtUtc: string; expiresAtUtc: string
   price: number; currency: 'PKR'; status: OfferStatus
+  /** Present once the backend supports business logos; the image is served at /public/offers/{token}/logo */
+  hasLogo?: boolean
 }
 export interface PublicDecision {
   status: 'accepted' | 'declined'; appointmentId: string | null
