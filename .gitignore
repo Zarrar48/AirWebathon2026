@@ -1,0 +1,16 @@
+# Editors, OS and local state (backend/, frontend/ and deployment/ keep their own rules)
+.vs/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+*.log
+
+# Local environment and secrets never belong in the repository
+.env
+.env.*
+!.env.example
+
+# Build output
+deployment/artifacts/

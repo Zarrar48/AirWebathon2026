@@ -13,6 +13,7 @@ backend/src
   NafaFlow.Infrastructure  EF Core DbContext (scaffolded), services, RecoveryEngine, BusinessTransaction, DemoSeeder
   NafaFlow.API             composition root: Program.cs, endpoint groups, auth/CSRF/rate limit/headers, Problem Details,
                            Realtime/ (SignalR hub `LiveHub` and its `IRealtimeNotifier` implementation)
+  NafaFlow.Migrations      delivery only, not referenced by the API: embeds database/schema/*.sql as EF migrations to build efbundle.exe
 ```
 
 Dependencies point inwards: Domain <- Application <- Infrastructure <- API. Endpoints contain no business rules; they bind a
@@ -425,7 +426,7 @@ carries a password) and the seed passwords: keep them in the host's environment,
 | Variable | Default | Meaning |
 |---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `Development` enables `/openapi/v1.json` and the Windows-auth connection string |
-| `ConnectionStrings__DefaultConnection` | none | SQL Server connection string |
+| `ConnectionStrings__DefaultConnection` | `Server=.` in `appsettings.Production.json`; `.\SQLEXPRESS` in `appsettings.Development.json` | SQL Server connection string; the variable overrides the files |
 | `NafaFlow__PublicBaseUrl` | `http://localhost:5173` | origin used to build `offerUrl` (**set to the public origin in production**) |
 | `NafaFlow__OfferExpiryMinutes` | 15 | offer lifetime |
 | `NafaFlow__AuthRateLimitPerMinute` / `PublicRateLimitPerMinute` | 30 / 120 | rate limits per client address |
@@ -454,6 +455,7 @@ dotnet run --project backend/src/NafaFlow.API --urls http://localhost:5080  # AP
 ./deployment/scripts/Verify-CustomerStatus.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # customer active / inactive
 ./deployment/scripts/Verify-UserManagement.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # roles and user management
 cd deployment/scripts/realtime; npm ci; node Verify-Realtime.mjs --base http://localhost:5080   # SignalR live updates (see below)
+./deployment/scripts/Publish-NafaFlow.ps1                                  # one package + zip: web app, API, efbundle.exe (see DEPLOYMENT.md)
 ```
 `Verify-Portal.ps1` uses `sqlcmd` fixtures scoped to its own rows (past appointment, expired invite), so pass the same database the API uses
 (`NafaFlow` or `NafaFlow_Test_*`); `-RateLimitedUrl` points to a second instance started with `NafaFlow__AuthRateLimitPerMinute=5`;

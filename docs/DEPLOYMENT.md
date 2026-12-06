@@ -55,7 +55,7 @@ needs no SDK, no `sqlcmd` and no PowerShell SQL module. `appsettings.Production.
 ## 2. Build the package (build machine)
 
 ```powershell
-git checkout feature/backend   # or main once merged
+git checkout main              # or the branch you are releasing
 ./deployment/scripts/Publish-NafaFlow.ps1                       # npm ci + npm run build for ./frontend, dotnet publish, efbundle.exe, zip
 ./deployment/scripts/Publish-NafaFlow.ps1 -FrontendDist C:\build\dist   # alternative: use an existing frontend build
 ./deployment/scripts/Publish-NafaFlow.ps1 -NoZip                # folder only
