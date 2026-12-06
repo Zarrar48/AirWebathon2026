@@ -13,6 +13,15 @@ public static class AppointmentStatus
     public static readonly string[] Occupying = [Confirmed, Completed];
 }
 
+// Staff-recorded payment state of an appointment. "paid" means staff marked it paid; nothing is processed or verified.
+public static class PaymentStatus
+{
+    public const string Unpaid = "unpaid";
+    public const string Paid = "paid";
+
+    public static readonly string[] All = [Unpaid, Paid];
+}
+
 public static class WaitlistStatus
 {
     public const string Waiting = "waiting";

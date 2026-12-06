@@ -37,6 +37,10 @@ public partial class Appointment
 
     public byte[] RowVersion { get; set; } = null!;
 
+    public string PaymentStatus { get; set; } = null!;
+
+    public DateTimeOffset? PaidAtUtc { get; set; }
+
     public virtual Business Business { get; set; } = null!;
 
     public virtual Customer Customer { get; set; } = null!;

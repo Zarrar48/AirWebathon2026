@@ -64,6 +64,10 @@ public partial class NafaFlowDbContext : DbContext
                 .HasDefaultValueSql("(todatetimeoffset(sysutcdatetime(),'+00:00'))", "DF_Appointments_CreatedAtUtc");
             entity.Property(e => e.EndAtUtc).HasPrecision(0);
             entity.Property(e => e.Notes).HasMaxLength(500);
+            entity.Property(e => e.PaidAtUtc).HasPrecision(0);
+            entity.Property(e => e.PaymentStatus)
+                .HasMaxLength(10)
+                .HasDefaultValue("unpaid", "DF_Appointments_PaymentStatus");
             entity.Property(e => e.Price).HasColumnType("decimal(18, 2)");
             entity.Property(e => e.RowVersion)
                 .IsRowVersion()

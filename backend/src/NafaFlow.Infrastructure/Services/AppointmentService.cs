@@ -25,9 +25,11 @@ public sealed class AppointmentRow
     public string? CancelReason { get; init; }
     public DateTimeOffset? CancelledAtUtc { get; init; }
     public Guid? RecoveryCaseId { get; init; }
+    public string PaymentStatus { get; init; } = "";
+    public DateTimeOffset? PaidAtUtc { get; init; }
 
     public AppointmentDto ToDto() => new(Id, CustomerId, StaffId, ServiceId, CustomerName, StaffName, ServiceName,
-        StartAtUtc, EndAtUtc, Price, Status, Notes, CancelReason, CancelledAtUtc, RecoveryCaseId);
+        StartAtUtc, EndAtUtc, Price, Status, Notes, CancelReason, CancelledAtUtc, RecoveryCaseId, PaymentStatus, PaidAtUtc);
 }
 
 public sealed class AppointmentService(NafaFlowDbContext db, ICurrentUserAccessor current, BusinessTransaction transaction,
@@ -45,6 +47,7 @@ public sealed class AppointmentService(NafaFlowDbContext db, ICurrentUserAccesso
             CustomerName = c.Name, StaffName = s.Name, ServiceName = sv.Name, CustomerEmail = c.Email, CustomerPhone = c.Phone,
             StartAtUtc = a.StartAtUtc, EndAtUtc = a.EndAtUtc, Price = a.Price, Status = a.Status, Notes = a.Notes,
             CancelReason = a.CancelReason, CancelledAtUtc = a.CancelledAtUtc, RecoveryCaseId = a.RecoveryCaseId,
+            PaymentStatus = a.PaymentStatus, PaidAtUtc = a.PaidAtUtc,
         };
 
     public async Task<PageResult<AppointmentDto>> ListAsync(DateTimeOffset? fromUtc, DateTimeOffset? toUtc, Guid? staffId,
@@ -151,6 +154,33 @@ public sealed class AppointmentService(NafaFlowDbContext db, ICurrentUserAccesso
         var caseId = await cancellation.CancelAsync(bid, id, reason, requireFuture: false, ct);
 
         return new CancelResult(await GetAsync(id, ct), await engine.GetCaseDtoAsync(bid, caseId, ct));
+    }
+
+    // Records what staff say happened. Idempotent: repeating the current state changes nothing (the paid time is kept).
+    public async Task<AppointmentDto> SetPaymentAsync(Guid id, PaymentIn input, CancellationToken ct)
+    {
+        var bid = current.Require().BusinessId;
+        var errors = new ErrorBag();
+        var paid = Validate.Required(errors, "paid", input.Paid);
+        errors.ThrowIfAny();
+
+        await transaction.RunAsync(bid, async _ =>
+        {
+            var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == id && a.BusinessId == bid, ct)
+                ?? throw new NotFoundException("Appointment not found.");
+            var target = paid ? PaymentStatus.Paid : PaymentStatus.Unpaid;
+            if (appt.PaymentStatus == target) return true;
+            if (paid && appt.Status == AppointmentStatus.Cancelled)
+                throw new ConflictException("A cancelled appointment cannot be marked paid.");
+
+            var now = engine.Now();
+            appt.PaymentStatus = target;
+            appt.PaidAtUtc = paid ? now : null;
+            appt.UpdatedAtUtc = now;
+            await db.SaveChangesAsync(ct);
+            return true;
+        }, ct, RealtimeTopics.Schedule);
+        return await GetAsync(id, ct);
     }
 
     public Task<AppointmentDto> CompleteAsync(Guid id, CancellationToken ct) => FinishAsync(id, AppointmentStatus.Completed, ct);

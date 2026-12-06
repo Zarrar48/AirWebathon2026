@@ -17,7 +17,7 @@ public sealed record PortalSessionDto(string Email, IReadOnlyList<PortalBusiness
 
 public sealed record PortalAppointmentDto(
     Guid Id, string BusinessName, string ServiceName, string StaffFirstName,
-    DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, decimal Price, string Currency, string Status, bool CanCancel);
+    DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, decimal Price, string Currency, string Status, bool CanCancel, string PaymentStatus);
 
 // Result of a successful login/accept: the id goes into the cookie, the session goes to the client
 public sealed record PortalSignIn(Guid AccountId, PortalSessionDto Session);

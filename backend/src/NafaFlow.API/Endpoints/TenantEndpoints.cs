@@ -77,6 +77,10 @@ public static class TenantEndpoints
                 Results.Ok(await s.NoShowAsync(id, ct)))
             .WithName("markAppointmentNoShow").Produces<AppointmentDto>();
 
+        secured.MapPost("/appointments/{id:guid}/payment", async (Guid id, PaymentIn? body, IAppointmentService s, CancellationToken ct) =>
+                Results.Ok(await s.SetPaymentAsync(id, body ?? new PaymentIn(null), ct)))
+            .WithName("setAppointmentPayment").Produces<AppointmentDto>();
+
         // Waitlist
         secured.MapGet("/waitlist", async (string? status, Guid? serviceId, string? q, int? page, int? pageSize, IWaitlistService s, CancellationToken ct) =>
                 Results.Ok(await s.ListAsync(status, serviceId, q, page, pageSize, ct)))

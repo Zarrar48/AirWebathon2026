@@ -28,7 +28,10 @@ public sealed record AppointmentDto(
     Guid Id, Guid CustomerId, Guid StaffId, Guid ServiceId,
     string CustomerName, string StaffName, string ServiceName,
     DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, decimal Price, string Status,
-    string? Notes, string? CancelReason, DateTimeOffset? CancelledAtUtc, Guid? RecoveryCaseId);
+    string? Notes, string? CancelReason, DateTimeOffset? CancelledAtUtc, Guid? RecoveryCaseId,
+    string PaymentStatus, DateTimeOffset? PaidAtUtc);
+
+public sealed record PaymentIn(bool? Paid);
 
 public sealed record CancelIn(string? Reason);
 public sealed record CancelResult(AppointmentDto Appointment, CaseDto RecoveryCase);

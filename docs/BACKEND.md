@@ -348,6 +348,22 @@ SVG, text bytes named `.png`, GIF, truncated WebP, empty body, empty and misname
 but a server-side image library would be the next step), no EXIF stripping, no malware scan, no crop/resize, no cache purge on other
 servers, and no live-update push when the logo changes (other open workspaces see it after a reload or the next `/auth/me`).
 
+## Payment status (paid / not paid)
+
+`POST /appointments/{id}/payment {paid}` (owner or staff) records whether staff marked an appointment paid. It is a **record of what staff
+say happened**, not a payment: no processor, no card data, no amount other than the existing `Price` snapshot (PKR). The UI label is
+"Marked paid"; nothing says "received" or "verified".
+
+- Stored in `Appointments.PaymentStatus` (`unpaid` default, `paid`) and `PaidAtUtc` (UTC). Database CHECKs: paid exactly when `PaidAtUtc` is set,
+  the timestamp has UTC offset 0, only the two status values exist (`005_appointment_payment.sql`, probes in `database/verification/003_verify_appointment_payment.sql`).
+- Runs inside the per-business `BusinessTransaction` (same tenant lock as complete/no-show) and pushes the `schedule` live-update topic.
+- Idempotent: repeating the current state returns the appointment unchanged and keeps the first `PaidAtUtc`. Marking paid on a cancelled
+  appointment is 409; marking unpaid is always allowed. Completed, no-show and confirmed appointments may all be marked paid (a deposit or a
+  no-show fee is a real case).
+- `AppointmentDto` gains `paymentStatus` and `paidAtUtc`; the customer portal's `PortalAppointmentDto` gains read-only `paymentStatus` only (no timestamp).
+- `deployment/scripts/Verify-Payment.ps1` drives the HTTP behaviour (see below). Dashboard figures are unchanged: `recoveredBookingValue`
+  is still an estimate of booked value, not revenue received.
+
 ## Configuration
 
 Environment variables use `__` as the section separator. Nothing here is a secret except the connection string (when it
@@ -379,6 +395,7 @@ dotnet run --project backend/src/NafaFlow.API --urls http://localhost:5080  # AP
 ./deployment/scripts/Verify-Risk.ps1                                       # cancellation risk + patterns (needs sqlcmd for history fixtures)
 ./deployment/scripts/Verify-Logo.ps1 -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # business logo (demo owner + staff of one business)
 ./database/verification/Run-Verification.ps1 -Server '.\SQLEXPRESS'        # schema probes on a throwaway test database
+./deployment/scripts/Verify-Payment.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # paid / not paid
 ./deployment/scripts/Verify-Portal.ps1 -Database <db>                      # customer portal (invites, isolation, cancel, roles); optional -RateLimitedUrl, -ApiLog
 cd deployment/scripts/realtime; npm ci; node Verify-Realtime.mjs --base http://localhost:5080   # SignalR live updates (see below)
 ```

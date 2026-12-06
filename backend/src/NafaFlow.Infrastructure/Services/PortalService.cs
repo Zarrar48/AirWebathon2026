@@ -221,9 +221,10 @@ public sealed class PortalService(NafaFlowDbContext db, ICurrentUserAccessor sta
         public DateTimeOffset EndAtUtc { get; init; }
         public decimal Price { get; init; }
         public string Status { get; init; } = "";
+        public string PaymentStatus { get; init; } = "";
 
         public PortalAppointmentDto ToDto(DateTimeOffset now) => new(Id, BusinessName, ServiceName, PortalRules.FirstName(StaffName),
-            StartAtUtc, EndAtUtc, Price, "PKR", Status, Status == AppointmentStatus.Confirmed && StartAtUtc > now);
+            StartAtUtc, EndAtUtc, Price, "PKR", Status, Status == AppointmentStatus.Confirmed && StartAtUtc > now, PaymentStatus);
     }
 
     // Rooted in the account's links: another customer's appointment (even in the same business, even with the same email)
@@ -235,7 +236,7 @@ public sealed class PortalService(NafaFlowDbContext db, ICurrentUserAccessor sta
         join b in db.Businesses on a.BusinessId equals b.Id
         join sv in db.Services on a.ServiceId equals sv.Id
         join st in db.StaffMembers on a.StaffId equals st.Id
-        select new Row { Id = a.Id, BusinessName = b.Name, ServiceName = sv.Name, StaffName = st.Name, StartAtUtc = a.StartAtUtc, EndAtUtc = a.EndAtUtc, Price = a.Price, Status = a.Status };
+        select new Row { Id = a.Id, BusinessName = b.Name, ServiceName = sv.Name, StaffName = st.Name, StartAtUtc = a.StartAtUtc, EndAtUtc = a.EndAtUtc, Price = a.Price, Status = a.Status, PaymentStatus = a.PaymentStatus };
 
     public async Task<PageResult<PortalAppointmentDto>> ListAppointmentsAsync(string? scope, int? page, int? pageSize, CancellationToken ct)
     {

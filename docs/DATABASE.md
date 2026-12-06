@@ -12,6 +12,7 @@ authority**. EF Core is generated from the live database (database-first) and EF
 | `database/schema/002_constraints_indexes.sql` | tenant unique keys, composite foreign keys, the circular Appointments/RecoveryCases FK, indexes |
 | `database/schema/003_business_logo.sql` | `dbo.BusinessLogos` (one logo per business: type, bytes <= 512 KB, SHA-256), forward-only |
 | `database/schema/004_customer_portal.sql` | forward-only upgrade: `CustomerAccounts`, `CustomerAccountLinks`, `PortalInvites` (applied after `schema/*.sql` by `Apply-Database.ps1`) |
+| `database/schema/005_appointment_payment.sql` | `Appointments.PaymentStatus` (`unpaid`/`paid`, default `unpaid`) and `PaidAtUtc`; CHECKs tie them together (paid <=> timestamp) and keep the timestamp at UTC offset 0 |
 | `database/Apply-Database.ps1` | ordered, idempotent runner; records each script in `dbo.SchemaVersions` and skips applied ones |
 | `database/verification/*.sql`, `Run-Verification.ps1` | schema assertions and negative probes on a throwaway `NafaFlow_Test_<runId>` database |
 | `database/seeds/README.md` | demo data is created by the API seeder, not SQL |

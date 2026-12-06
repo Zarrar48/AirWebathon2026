@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: NafaFlow API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.3 (backend-owned).
     v1.3 adds the customer portal (tag `Portal`): a third role `customer` with its own cookie `nafaflow.portal`
@@ -382,6 +382,26 @@ paths:
       requestBody: { required: false, content: { application/json: { schema: { type: object } } } }
       responses:
         '200': { description: Marked no-show, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /appointments/{id}/payment:
+    post:
+      tags: [Appointments]
+      operationId: setAppointmentPayment
+      summary: Record whether staff marked an appointment paid. Idempotent; a cancelled appointment cannot be marked paid.
+      description: >
+        Records what staff say happened at the counter. Nothing is processed or verified and no card data exists, so the UI
+        must say "Marked paid", never "payment received" or "verified". Marking paid stamps paidAtUtc once; repeating the
+        current state returns 200 unchanged. Marking unpaid clears paidAtUtc. Owner and staff may both do this.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PaymentIn' } } }
+      responses:
+        '200': { description: Payment state recorded, content: { application/json: { schema: { $ref: '#/components/schemas/Appointment' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -859,7 +879,7 @@ components:
         notes: { type: string, maxLength: 500 }
     Appointment:
       type: object
-      required: [id, customerId, staffId, serviceId, customerName, staffName, serviceName, startAtUtc, endAtUtc, price, status, notes, cancelReason, cancelledAtUtc, recoveryCaseId]
+      required: [id, customerId, staffId, serviceId, customerName, staffName, serviceName, startAtUtc, endAtUtc, price, status, notes, cancelReason, cancelledAtUtc, recoveryCaseId, paymentStatus, paidAtUtc]
       properties:
         id: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
@@ -876,6 +896,16 @@ components:
         cancelReason: { type: string, nullable: true }
         cancelledAtUtc: { type: string, format: date-time, nullable: true }
         recoveryCaseId: { type: string, format: uuid, nullable: true, description: Set on replacement appointments }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
+        paidAtUtc: { type: string, format: date-time, nullable: true, description: When staff marked it paid; null while unpaid }
+    PaymentStatus:
+      type: string
+      enum: [unpaid, paid]
+      description: What staff recorded. "paid" means marked paid by staff, not verified by any payment system.
+    PaymentIn:
+      type: object
+      required: [paid]
+      properties: { paid: { type: boolean } }
     CancelIn:
       type: object
       required: [reason]
@@ -1186,7 +1216,7 @@ components:
         businesses: { type: array, items: { $ref: '#/components/schemas/PortalBusiness' } }
     PortalAppointment:
       type: object
-      required: [id, businessName, serviceName, staffFirstName, startAtUtc, endAtUtc, price, currency, status, canCancel]
+      required: [id, businessName, serviceName, staffFirstName, startAtUtc, endAtUtc, price, currency, status, canCancel, paymentStatus]
       description: Only what the customer should see. No notes, no other customers, no internal ids.
       properties:
         id: { type: string, format: uuid }
@@ -1199,6 +1229,7 @@ components:
         currency: { $ref: '#/components/schemas/Currency' }
         status: { $ref: '#/components/schemas/AppointmentStatus' }
         canCancel: { type: boolean, description: True for confirmed appointments that start in the future }
+        paymentStatus: { $ref: '#/components/schemas/PaymentStatus' }
     PortalAppointmentPage:
       type: object
       required: [items, totalCount, page, pageSize]

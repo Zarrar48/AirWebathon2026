@@ -74,6 +74,7 @@ public interface IAppointmentService
     Task<CancelResult> CancelAsync(Guid id, CancelIn input, CancellationToken ct);
     Task<AppointmentDto> CompleteAsync(Guid id, CancellationToken ct);
     Task<AppointmentDto> NoShowAsync(Guid id, CancellationToken ct);
+    Task<AppointmentDto> SetPaymentAsync(Guid id, PaymentIn input, CancellationToken ct);
 }
 
 public interface IWaitlistService
