@@ -1,0 +1,76 @@
+namespace NafaFlow.Application;
+
+// API contract DTOs. Serialized camelCase; enums as exact lowerCamelCase strings.
+// Request records use nullable members so missing fields surface as validation errors, not silent defaults.
+
+public sealed record PageResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
+
+public sealed record BusinessDto(Guid Id, string Name, string TimeZone, string Currency);
+public sealed record SessionUserDto(Guid Id, string Name, string Email, string Role);
+public sealed record SessionDto(SessionUserDto User, BusinessDto Business);
+
+public sealed record RegisterIn(string? BusinessName, string? Name, string? Email, string? Password);
+public sealed record LoginIn(string? Email, string? Password);
+public sealed record BusinessIn(string? Name);
+
+public sealed record ServiceIn(string? Name, int? DurationMinutes, decimal? Price, bool? IsActive);
+public sealed record ServiceDto(Guid Id, string Name, int DurationMinutes, decimal Price, bool IsActive);
+
+public sealed record StaffIn(string? Name, bool? IsActive);
+public sealed record StaffDto(Guid Id, string Name, bool IsActive);
+
+public sealed record CustomerIn(string? Name, string? Email, string? Phone);
+public sealed record CustomerDto(Guid Id, string Name, string? Email, string? Phone);
+
+public sealed record AppointmentIn(Guid? CustomerId, Guid? StaffId, Guid? ServiceId, DateTimeOffset? StartAtUtc, string? Notes);
+public sealed record AppointmentDto(
+    Guid Id, Guid CustomerId, Guid StaffId, Guid ServiceId,
+    string CustomerName, string StaffName, string ServiceName,
+    DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, decimal Price, string Status,
+    string? Notes, string? CancelReason, DateTimeOffset? CancelledAtUtc, Guid? RecoveryCaseId);
+
+public sealed record CancelIn(string? Reason);
+public sealed record CancelResult(AppointmentDto Appointment, CaseDto RecoveryCase);
+
+public sealed record WaitlistIn(
+    Guid? CustomerId, Guid? ServiceId, Guid? PreferredStaffId,
+    DateTimeOffset? AvailableFromUtc, DateTimeOffset? AvailableToUtc,
+    bool? ConsentToContact, string? Priority);
+public sealed record WaitlistEntryDto(
+    Guid Id, Guid CustomerId, Guid ServiceId, string CustomerName, string ServiceName,
+    Guid? PreferredStaffId, string? PreferredStaffName,
+    DateTimeOffset AvailableFromUtc, DateTimeOffset AvailableToUtc, DateTimeOffset CreatedAtUtc,
+    bool ConsentToContact, string Priority, string Status);
+
+public sealed record CaseDto(
+    Guid Id, Guid OriginalAppointmentId, Guid? ReplacementAppointmentId,
+    string CustomerName, string ServiceName, string StaffName,
+    DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, decimal Price, string Status,
+    Guid? ActiveOfferId, DateTimeOffset? ActiveOfferExpiresAtUtc, string? CloseReason);
+
+public sealed record CandidateDto(
+    Guid WaitlistEntryId, Guid CustomerId, string CustomerName, int Score,
+    IReadOnlyList<string> Reasons, DateTimeOffset CreatedAtUtc);
+
+public sealed record OfferSummaryDto(
+    Guid Id, Guid WaitlistEntryId, string CustomerName, int Score, string Status,
+    DateTimeOffset ExpiresAtUtc, DateTimeOffset? RespondedAtUtc);
+
+public sealed record OfferIn(Guid? WaitlistEntryId);
+public sealed record CloseIn(string? Reason);
+public sealed record OfferCreatedDto(OfferSummaryDto Offer, string OfferUrl, CaseDto Case);
+
+public sealed record PublicOfferDto(
+    string BusinessName, string ServiceName, string StaffName,
+    DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, DateTimeOffset ExpiresAtUtc,
+    decimal Price, string Currency, string Status);
+
+public sealed record PublicDecisionDto(
+    string Status, Guid? AppointmentId, string BusinessName, string ServiceName, DateTimeOffset StartAtUtc);
+
+public sealed record DashboardDto(
+    DateTimeOffset FromUtc, DateTimeOffset ToUtc, string Currency,
+    decimal ConfirmedBookingValue, decimal CompletedBookingValue, decimal AtRiskValue,
+    decimal RecoveredBookingValue, decimal RealizedRecoveredValue, decimal LostValue, decimal CancelledValue,
+    decimal RecoveryRate, int ConfirmedCount, int CancelledCount, int OpenCaseCount,
+    int RecoveredCaseCount, int EligibleCaseCount);

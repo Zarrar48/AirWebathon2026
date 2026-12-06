@@ -1,0 +1,9 @@
+﻿bin/
+obj/
+.vs/
+*.user
+publish/
+artifacts/
+src/NafaFlow.API/wwwroot/*
+!src/NafaFlow.API/wwwroot/.gitkeep
+

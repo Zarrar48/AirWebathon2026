@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NafaFlow.API/NafaFlow.API.csproj" />
+    <Project Path="src/NafaFlow.Application/NafaFlow.Application.csproj" />
+    <Project Path="src/NafaFlow.Domain/NafaFlow.Domain.csproj" />
+    <Project Path="src/NafaFlow.Infrastructure/NafaFlow.Infrastructure.csproj" />
+  </Folder>
+</Solution>
