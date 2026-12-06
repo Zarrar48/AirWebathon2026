@@ -18,6 +18,15 @@ browser --HTTPS--> IIS (ASP.NET Core Module V2, in-process) --> NafaFlow.API.dll
 
 No public host has been provided, so **nothing is deployed yet**. The commands below are the intended procedure.
 
+## Frontend integration (verified locally against `origin/feature/frontend` @ 6c8a86e)
+
+- **Dev**: API `http://localhost:5080` + `npm run dev` in `frontend/` (Vite on 5173 proxies `/api` to 5080; `VITE_USE_MOCKS` must stay `false`). Needs Node 22+.
+- **Production shape**: `Publish-NafaFlow.ps1 -FrontendPath <repo>/frontend` builds the real app (37 assets, service worker, manifest) into `wwwroot`. That package was run in `Production` mode: login, deep links, bad offer link, 404 page, no CSP violations, HttpOnly cookie.
+- **Flow driven through the real UI** (not mocks): login -> cancel appointment -> ranked candidates -> create offer -> open the public offer link -> accept -> recovered case, confirmed replacement and dashboard (confirmed 3,000, recovered 3,000, rate 100%); a double booking returns the backend 409 message to the user.
+- **Not verifiable here**: service-worker registration (the embedded browser used for testing rejects even a trivial worker; the server delivers `sw.js` with correct headers), offline behaviour and PWA install.
+- **Build tip**: stop the Vite dev server before running the publish script, otherwise `npm ci` fails with EPERM on locked files.
+- **Known frontend issue (not changed, owner: frontend)**: the booking reference on the accepted-offer page is the first 8 hex characters of the appointment id (`OfferPage.tsx`). Ids are time-ordered, so those characters repeat for everything created within about a minute. Use the last 8 characters (the random part) instead.
+
 ## 1. Prerequisites on the host
 
 - Windows Server 2019+ (or Windows 10/11) with the IIS role and **IIS Management Scripts and Tools**.

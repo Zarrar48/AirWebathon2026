@@ -74,7 +74,13 @@ if ($StaffEmail) {
     $r = $staffClient.Send("POST", "/staff", @{ name = "Nope"; isActive = $true }); Check "staff cannot create staff -> 403" ($r.Status -eq 403)
     $r = $staffClient.Send("PUT", "/business", @{ name = "Hacked" }); Check "staff cannot rename business -> 403" ($r.Status -eq 403)
     $r = $staffClient.Send("GET", "/services", $null, $false); Check "staff can view services" ($r.Status -eq 200)
-    $r = $staffClient.Send("POST", "/customers", @{ name = "Walk In"; phone = "+923009990000" }); Check "staff can manage customers" ($r.Status -eq 201)
+    # Idempotent: staff accounts only exist in the seeded demo tenant, so reuse one probe customer across runs
+    # instead of adding a duplicate every time (customers cannot be deleted through the API)
+    $found = $staffClient.Send("GET", "/customers?q=Edge%20Staff%20Probe", $null, $false)
+    $probe = @($found.Json.items | Where-Object { $_.name -eq "Edge Staff Probe" })[0]
+    if ($probe) { $r = $staffClient.Send("PUT", "/customers/$($probe.id)", @{ name = "Edge Staff Probe"; phone = "+923009990000" }); $okManage = ($r.Status -eq 200) }
+    else { $r = $staffClient.Send("POST", "/customers", @{ name = "Edge Staff Probe"; phone = "+923009990000" }); $okManage = ($r.Status -eq 201) }
+    Check "staff can create/update customers" $okManage
 }
 
 # ---- 2. Tenant isolation -------------------------------------------------------------------------------------------------

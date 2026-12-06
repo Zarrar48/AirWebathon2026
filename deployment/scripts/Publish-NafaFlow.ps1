@@ -28,7 +28,12 @@ if (-not $FrontendPath) { $FrontendPath = Join-Path $repo 'frontend' }
 
 function Invoke-Step([string]$What, [scriptblock]$Block) {
     Write-Host "==> $What"
-    & $Block
+    # Native tools (npm) write warnings to stderr; with 'Stop' and redirected output PowerShell 5.1 would abort on them.
+    # The exit code alone decides success.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $global:LASTEXITCODE = 0
+    try { & $Block } finally { $ErrorActionPreference = $previous }
     if ($LASTEXITCODE -ne 0) { throw "$What failed (exit code $LASTEXITCODE)." }
 }
 
