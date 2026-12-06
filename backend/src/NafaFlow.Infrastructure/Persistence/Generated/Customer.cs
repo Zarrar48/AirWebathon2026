@@ -23,5 +23,9 @@ public partial class Customer
 
     public virtual Business Business { get; set; } = null!;
 
+    public virtual ICollection<CustomerAccountLink> CustomerAccountLinks { get; set; } = new List<CustomerAccountLink>();
+
+    public virtual ICollection<PortalInvite> PortalInvites { get; set; } = new List<PortalInvite>();
+
     public virtual ICollection<WaitlistEntry> WaitlistEntries { get; set; } = new List<WaitlistEntry>();
 }

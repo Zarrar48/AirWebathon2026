@@ -10,6 +10,7 @@ authority**. EF Core is generated from the live database (database-first) and EF
 | `database/schema/000_create_database.sql` | creates the database only if it does not exist (`$(DbName)`), never drops anything |
 | `database/schema/001_create.sql` | tables, defaults, primary keys, check constraints, `rowversion` columns |
 | `database/schema/002_constraints_indexes.sql` | tenant unique keys, composite foreign keys, the circular Appointments/RecoveryCases FK, indexes |
+| `database/upgrades/003_customer_portal.sql` | forward-only upgrade: `CustomerAccounts`, `CustomerAccountLinks`, `PortalInvites` (applied after `schema/*.sql` by `Apply-Database.ps1`) |
 | `database/Apply-Database.ps1` | ordered, idempotent runner; records each script in `dbo.SchemaVersions` and skips applied ones |
 | `database/verification/*.sql`, `Run-Verification.ps1` | schema assertions and negative probes on a throwaway `NafaFlow_Test_<runId>` database |
 | `database/seeds/README.md` | demo data is created by the API seeder, not SQL |
@@ -53,6 +54,9 @@ erDiagram
 | `WaitlistEntries` | availability window, `PreferredStaffId`, `ConsentToContact`, `Priority` normal/high, `Status` waiting/booked/withdrawn, `RowVersion` |
 | `RecoveryCases` | one per cancelled appointment: `Status` open/offered/recovered/expired/closed, `ReplacementAppointmentId`, `CloseReasonCode`, `RowVersion` |
 | `RecoveryOffers` | `TokenHash binary(32)` (SHA-256 of the link token, the token itself is never stored), `Score`, `Status`, `ExpiresAtUtc`, `RowVersion` |
+| `CustomerAccounts` | global customer login: `NormalizedEmail` unique, `PasswordHash` (Identity hasher), `IsActive` |
+| `CustomerAccountLinks` | `AccountId` -> one `Customers` row through the composite FK `(BusinessId, CustomerId)`; unique per customer, so a row belongs to at most one account while an account can span businesses |
+| `PortalInvites` | `TokenHash binary(32)` unique (SHA-256, token never stored), `ExpiresAtUtc`, `UsedAtUtc`/`UsedByAccountId` (both or neither), tenant-consistent `CustomerId` and `CreatedByUserId` |
 | `SchemaVersions` | applied scripts |
 
 All primary keys are `uniqueidentifier` (default `NEWSEQUENTIALID()`; the API supplies version 7 GUIDs). All times are

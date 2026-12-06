@@ -26,4 +26,6 @@ public partial class User
     public DateTimeOffset UpdatedAtUtc { get; set; }
 
     public virtual Business Business { get; set; } = null!;
+
+    public virtual ICollection<PortalInvite> PortalInvites { get; set; } = new List<PortalInvite>();
 }

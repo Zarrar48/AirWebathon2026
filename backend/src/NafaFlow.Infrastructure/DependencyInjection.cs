@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<BusinessTransaction>();
         services.AddScoped<RecoveryEngine>();
+        services.AddScoped<AppointmentCancellation>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IBusinessService, BusinessService>();
         services.AddScoped<ICatalogService, CatalogService>();
@@ -29,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IWaitlistService, WaitlistService>();
         services.AddScoped<IRecoveryService, RecoveryService>();
         services.AddScoped<IPublicOfferService, PublicOfferService>();
+        services.AddScoped<IPortalService, PortalService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IDatabaseProbe, DatabaseProbe>();
         services.AddHostedService<DemoSeeder>();

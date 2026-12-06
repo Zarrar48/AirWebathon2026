@@ -1,6 +1,6 @@
-# NafaFlow Development Contract v1.0 (backend-owned)
+# NafaFlow Development Contract v1.1 (backend-owned)
 
-Authoritative machine-readable contract: [`contracts/openapi.yaml`](../contracts/openapi.yaml) (OpenAPI 3.0.3, 37 operations, base `/api/v1`).
+Authoritative machine-readable contract: [`contracts/openapi.yaml`](../contracts/openapi.yaml) (OpenAPI 3.0.3, 46 operations, base `/api/v1`).
 The shared prompt contract is the baseline; this file records where the implementation made a choice the prompt left open.
 Any change needs a version bump here and in `openapi.yaml`, and agreement recorded by the QA/integration owner.
 
@@ -25,6 +25,7 @@ Environment (never commit secrets): `ASPNETCORE_ENVIRONMENT`, `ASPNETCORE_URLS`,
   Tokens are bound to the current principal: fetch a new one after register, login and logout.
 - Missing/invalid CSRF token -> **400** Problem Details, no state change. Authorization is evaluated first: unauthenticated -> 401 and wrong role -> 403 even without a token.
 - Roles: `owner` = everything; `staff` cannot create/edit services, staff or the business (403). Staff provisioning is via the dev seed only.
+  **v1.1 adds a third principal, `customer`** (agreed with the team lead), used only by the customer portal below. It is not a value of the staff `Role` and never appears in `Users`.
 - Rate limits (per client address, fixed 1-minute window): register/login and public offer routes. Rejected -> 429 with `Retry-After`.
 
 ## Clarified decisions (where the prompt left room)
@@ -46,6 +47,17 @@ Environment (never commit secrets): `ASPNETCORE_ENVIRONMENT`, `ASPNETCORE_URLS`,
 16. **Dashboard** window `[fromUtc, toUtc)`, max 90 days, both required (400 otherwise); formulas are in `docs/BACKEND.md`. `recoveredBookingValue` is estimated booked value, not payment.
 17. Unknown `/api/*` routes return Problem Details 404 (never the SPA shell). Problem `instance` for offer routes is redacted to `/api/v1/public/offers/{token}`.
 
+## Customer portal (v1.1)
+Customers get their own login so they stay on the platform, see their own appointments for the business that invited them and can cancel upcoming ones.
+- **Invite-based linking, not email self-registration.** There is no email verification, so open registration would let anyone claim someone else's email and read their appointments. An owner/staff member calls `POST /customers/{id}/portal-invite` (tenant-scoped, CSRF, 404 outside the tenant). It returns `{inviteUrl, expiresAtUtc}` **once**: a 32-byte base64url token valid for 72 hours and usable once; only its SHA-256 is stored. A newer invite replaces an unused older one; a customer that already has a portal account answers 409. **Nothing is sent**: the business shares the link manually, so the UI says "Invite link ready", never "sent".
+- **Accept** (`GET /portal/invites/{token}` summary, `POST .../accept`): unknown or malformed token 404, used 409, expired 410, rate limited. The summary exposes only the business name, the customer's first name and whether an email is required. Accept needs `password` (10-128 chars) and `email` only when the customer has none. A global `CustomerAccount` is created (normalized email unique) or re-used and linked to that one Customer row (one link per customer; one account may be linked to customers of several businesses, each business invites separately). Re-using an existing account **requires its existing password** (401 otherwise, the invite stays usable): an invite never sets or replaces the password of an existing account. Accept signs the customer in.
+- **Separate session.** Cookie `nafaflow.portal` (HttpOnly, SameSite=Lax, 8h, non-persistent, path `/api/v1/portal`), claim role `customer`, authentication scheme `CustomerPortal`, revalidated on every request. Policy `Customer` accepts only that scheme and role. On `/api/v1/portal/*` the staff cookie is ignored (401) and the customer cookie is never sent to, or accepted by, staff endpoints (401/403). One browser can hold both sessions.
+- **CSRF on `/portal/*`**: fetch the token from `GET /portal/auth/csrf` (bound to the portal identity, not the staff one) and fetch a new one after accept/login/logout. `X-CSRF-TOKEN` is required on every portal POST (400 otherwise).
+- **Own appointments only.** `GET /portal/appointments?scope=upcoming|past|all` is rooted in the account's links: the join requires the exact linked `(BusinessId, CustomerId)`, so another customer, or a Customer row of another business with the same email that was never linked, never matches. Fields: id, business name, service, staff first name, start/end (UTC), price, currency, status, `canCancel` (confirmed and in the future). No notes, no other customers, no internal ids.
+- **Customer cancel** (`POST /portal/appointments/{id}/cancel {reason}`): reason 1-450 chars; the appointment must belong to a linked Customer row (404 otherwise, never 403); only confirmed and upcoming (409 otherwise); repeating is idempotent (200, first reason kept). It runs the same code as the staff cancel (`AppointmentCancellation`) under the same per-tenant `sp_getapplock`, opens the recovery case and stores the reason as `Cancelled by customer: <reason>` so owners see who cancelled and why in `cancelReason`.
+- Login failures are a uniform 401; the unknown-account path performs a dummy password verification. Login and accept use the existing `auth` rate limit, invite lookup the `public` limit. Problem Details `instance` redacts `/api/v1/portal/invites/{token}`. Logs carry no tokens, emails or passwords (checked by `Verify-Portal.ps1 -ApiLog`).
+- **Not in this slice** (no email infrastructure): password reset, email verification, unlinking, customer-created bookings. Because emails are unverified, someone who pre-registers an account for another person's email can make that person's later accept fail (401) until they know the password; they cannot read anything of that person's. There is no recovery path for that case until password reset exists.
+
 ## Response headers
 All `/api/*` responses: `Cache-Control: no-store`. All responses: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, CSP (`default-src 'self'`, no external hosts).
 
@@ -53,3 +65,4 @@ All `/api/*` responses: `Cache-Control: no-store`. All responses: `Referrer-Poli
 | Version | Change |
 |---|---|
 | 1.0.0 | Initial contract, 37 operations. |
+| 1.1.0 | Customer portal: role `customer`, 9 operations (`createPortalInvite`, `getPortalInvite`, `acceptPortalInvite`, `getPortalCsrfToken`, `portalLogin`, `portalLogout`, `getPortalSession`, `listPortalAppointments`, `cancelPortalAppointment`), 3 tables (`003_customer_portal.sql`). Additive: no existing operation changed. |

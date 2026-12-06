@@ -7,10 +7,11 @@ SET QUOTED_IDENTIFIER ON;
 -- 1. Tables, columns and versions
 DECLARE @expected TABLE (TableName sysname);
 INSERT @expected VALUES (N'SchemaVersions'),(N'Businesses'),(N'Users'),(N'StaffMembers'),(N'Services'),(N'Customers'),
-    (N'Appointments'),(N'WaitlistEntries'),(N'RecoveryCases'),(N'RecoveryOffers');
+    (N'Appointments'),(N'WaitlistEntries'),(N'RecoveryCases'),(N'RecoveryOffers'),
+    (N'CustomerAccounts'),(N'CustomerAccountLinks'),(N'PortalInvites');
 IF EXISTS (SELECT 1 FROM @expected e WHERE OBJECT_ID(N'dbo.' + e.TableName) IS NULL)
     THROW 50001, 'A required table is missing.', 1;
-IF (SELECT COUNT(*) FROM dbo.SchemaVersions WHERE ScriptName IN (N'001_create.sql', N'002_constraints_indexes.sql')) <> 2
+IF (SELECT COUNT(*) FROM dbo.SchemaVersions WHERE ScriptName IN (N'001_create.sql', N'002_constraints_indexes.sql', N'003_customer_portal.sql')) <> 3
     THROW 50002, 'Schema versions are not recorded.', 1;
 PRINT 'OK tables and schema versions';
 
@@ -29,7 +30,12 @@ INSERT @idx VALUES
     (N'IX_Appointments_Customer', N'Appointments', 0, 0),
     (N'IX_WaitlistEntries_Service', N'WaitlistEntries', 0, 0),
     (N'IX_RecoveryCases_Status', N'RecoveryCases', 0, 0),
-    (N'IX_RecoveryOffers_Case', N'RecoveryOffers', 0, 0);
+    (N'IX_RecoveryOffers_Case', N'RecoveryOffers', 0, 0),
+    (N'UX_CustomerAccounts_NormalizedEmail', N'CustomerAccounts', 1, 0),
+    (N'UX_CustomerAccountLinks_Customer', N'CustomerAccountLinks', 1, 0),
+    (N'IX_CustomerAccountLinks_Account', N'CustomerAccountLinks', 0, 0),
+    (N'UX_PortalInvites_TokenHash', N'PortalInvites', 1, 0),
+    (N'IX_PortalInvites_Customer', N'PortalInvites', 0, 0);
 IF EXISTS (
     SELECT 1 FROM @idx x
     LEFT JOIN sys.indexes i ON i.name = x.IndexName AND i.object_id = OBJECT_ID(N'dbo.' + x.TableName)
@@ -43,7 +49,8 @@ INSERT @fks VALUES
     (N'FK_Appointments_Customers'),(N'FK_Appointments_Services'),(N'FK_Appointments_Staff'),(N'FK_Appointments_RecoveryCases'),
     (N'FK_WaitlistEntries_Customers'),(N'FK_WaitlistEntries_Services'),(N'FK_WaitlistEntries_Staff'),
     (N'FK_RecoveryCases_OriginalAppointment'),(N'FK_RecoveryCases_ReplacementAppointment'),
-    (N'FK_RecoveryOffers_Cases'),(N'FK_RecoveryOffers_Waitlist');
+    (N'FK_RecoveryOffers_Cases'),(N'FK_RecoveryOffers_Waitlist'),
+    (N'FK_CustomerAccountLinks_Customers'),(N'FK_PortalInvites_Customers'),(N'FK_PortalInvites_Users');
 IF EXISTS (
     SELECT 1 FROM @fks f
     WHERE NOT EXISTS (
@@ -133,6 +140,68 @@ BEGIN TRY
         INSERT dbo.RecoveryOffers (BusinessId, RecoveryCaseId, WaitlistEntryId, TokenHash, Score, Status, ExpiresAtUtc)
         VALUES (@b1, @case, @w2, HASHBYTES('SHA2_256', N'probe-1'), 70, N'declined', DATEADD(minute, 15, @now));
         SET @failures += 1; PRINT 'FAIL duplicate token hash accepted';
+    END TRY BEGIN CATCH IF ERROR_NUMBER() IN (547, 2601, 2627) PRINT 'OK ' + @probe + ' rejected (error ' + CAST(ERROR_NUMBER() AS varchar(10)) + ')'; ELSE BEGIN SET @failures += 1; PRINT 'FAIL ' + @probe + ' failed for another reason: ' + ERROR_MESSAGE(); END END CATCH;
+
+    -- customer portal: accounts, tenant-consistent links, single-use invites
+    DECLARE @acc1 uniqueidentifier = NEWID(), @acc2 uniqueidentifier = NEWID(), @u2 uniqueidentifier = NEWID(), @c2 uniqueidentifier = NEWID();
+    INSERT dbo.CustomerAccounts (Id, Email, NormalizedEmail, PasswordHash) VALUES (@acc1, N'portal@example.test', N'PORTAL@EXAMPLE.TEST', N'x'), (@acc2, N'other@example.test', N'OTHER@EXAMPLE.TEST', N'x');
+    INSERT dbo.Customers (Id, BusinessId, Name, Phone) VALUES (@c2, @b2, N'Verify Customer Two', N'+923001234568');
+    INSERT dbo.Users (Id, BusinessId, Name, Email, NormalizedEmail, PasswordHash, Role) VALUES (@u2, @b2, N'Verify User Two', N'u2@example.test', N'U2@EXAMPLE.TEST', N'x', N'owner');
+    SET @probe = N'link to a different tenant customer';
+    BEGIN TRY
+        INSERT dbo.CustomerAccountLinks (AccountId, BusinessId, CustomerId) VALUES (@acc2, @b2, @c1);
+        SET @failures += 1; PRINT 'FAIL ' + @probe + ' was accepted';
+    END TRY BEGIN CATCH IF ERROR_NUMBER() IN (547, 2601, 2627) PRINT 'OK ' + @probe + ' rejected (error ' + CAST(ERROR_NUMBER() AS varchar(10)) + ')'; ELSE BEGIN SET @failures += 1; PRINT 'FAIL ' + @probe + ' failed for another reason: ' + ERROR_MESSAGE(); END END CATCH;
+    INSERT dbo.CustomerAccountLinks (AccountId, BusinessId, CustomerId) VALUES (@acc1, @b1, @c1);
+
+    SET @probe = N'duplicate account email';
+    BEGIN TRY
+        INSERT dbo.CustomerAccounts (Email, NormalizedEmail, PasswordHash) VALUES (N'portal@example.test', N'PORTAL@EXAMPLE.TEST', N'x');
+        SET @failures += 1; PRINT 'FAIL ' + @probe + ' was accepted';
+    END TRY BEGIN CATCH IF ERROR_NUMBER() IN (547, 2601, 2627) PRINT 'OK ' + @probe + ' rejected (error ' + CAST(ERROR_NUMBER() AS varchar(10)) + ')'; ELSE BEGIN SET @failures += 1; PRINT 'FAIL ' + @probe + ' failed for another reason: ' + ERROR_MESSAGE(); END END CATCH;
+
+    SET @probe = N'second account for one customer';
+    BEGIN TRY
+        INSERT dbo.CustomerAccountLinks (AccountId, BusinessId, CustomerId) VALUES (@acc2, @b1, @c1);
+        SET @failures += 1; PRINT 'FAIL ' + @probe + ' was accepted';
+    END TRY BEGIN CATCH IF ERROR_NUMBER() IN (547, 2601, 2627) PRINT 'OK ' + @probe + ' rejected (error ' + CAST(ERROR_NUMBER() AS varchar(10)) + ')'; ELSE BEGIN SET @failures += 1; PRINT 'FAIL ' + @probe + ' failed for another reason: ' + ERROR_MESSAGE(); END END CATCH;
+
+    SET @probe = N'link to a missing account';
+    BEGIN TRY
+        INSERT dbo.CustomerAccountLinks (AccountId, BusinessId, CustomerId) VALUES (NEWID(), @b2, @c2);
+        SET @failures += 1; PRINT 'FAIL ' + @probe + ' was accepted';
+    END TRY BEGIN CATCH IF ERROR_NUMBER() IN (547, 2601, 2627) PRINT 'OK ' + @probe + ' rejected (error ' + CAST(ERROR_NUMBER() AS varchar(10)) + ')'; ELSE BEGIN SET @failures += 1; PRINT 'FAIL ' + @probe + ' failed for another reason: ' + ERROR_MESSAGE(); END END CATCH;
+
+    INSERT dbo.PortalInvites (BusinessId, CustomerId, CreatedByUserId, TokenHash, ExpiresAtUtc) VALUES (@b2, @c2, @u2, HASHBYTES('SHA2_256', N'portal-1'), DATEADD(hour, 72, @now));
+
+    SET @probe = N'duplicate invite token hash';
+    BEGIN TRY
+        INSERT dbo.PortalInvites (BusinessId, CustomerId, CreatedByUserId, TokenHash, ExpiresAtUtc) VALUES (@b2, @c2, @u2, HASHBYTES('SHA2_256', N'portal-1'), DATEADD(hour, 72, @now));
+        SET @failures += 1; PRINT 'FAIL ' + @probe + ' was accepted';
+    END TRY BEGIN CATCH IF ERROR_NUMBER() IN (547, 2601, 2627) PRINT 'OK ' + @probe + ' rejected (error ' + CAST(ERROR_NUMBER() AS varchar(10)) + ')'; ELSE BEGIN SET @failures += 1; PRINT 'FAIL ' + @probe + ' failed for another reason: ' + ERROR_MESSAGE(); END END CATCH;
+
+    SET @probe = N'invite for a different tenant customer';
+    BEGIN TRY
+        INSERT dbo.PortalInvites (BusinessId, CustomerId, CreatedByUserId, TokenHash, ExpiresAtUtc) VALUES (@b1, @c2, @u2, HASHBYTES('SHA2_256', N'portal-2'), DATEADD(hour, 72, @now));
+        SET @failures += 1; PRINT 'FAIL ' + @probe + ' was accepted';
+    END TRY BEGIN CATCH IF ERROR_NUMBER() IN (547, 2601, 2627) PRINT 'OK ' + @probe + ' rejected (error ' + CAST(ERROR_NUMBER() AS varchar(10)) + ')'; ELSE BEGIN SET @failures += 1; PRINT 'FAIL ' + @probe + ' failed for another reason: ' + ERROR_MESSAGE(); END END CATCH;
+
+    SET @probe = N'invite created by a different tenant user';
+    BEGIN TRY
+        INSERT dbo.PortalInvites (BusinessId, CustomerId, CreatedByUserId, TokenHash, ExpiresAtUtc) VALUES (@b1, @c1, @u2, HASHBYTES('SHA2_256', N'portal-3'), DATEADD(hour, 72, @now));
+        SET @failures += 1; PRINT 'FAIL ' + @probe + ' was accepted';
+    END TRY BEGIN CATCH IF ERROR_NUMBER() IN (547, 2601, 2627) PRINT 'OK ' + @probe + ' rejected (error ' + CAST(ERROR_NUMBER() AS varchar(10)) + ')'; ELSE BEGIN SET @failures += 1; PRINT 'FAIL ' + @probe + ' failed for another reason: ' + ERROR_MESSAGE(); END END CATCH;
+
+    SET @probe = N'invite with a non-UTC expiry';
+    BEGIN TRY
+        INSERT dbo.PortalInvites (BusinessId, CustomerId, CreatedByUserId, TokenHash, ExpiresAtUtc) VALUES (@b2, @c2, @u2, HASHBYTES('SHA2_256', N'portal-4'), SWITCHOFFSET(DATEADD(hour, 72, @now), '+05:00'));
+        SET @failures += 1; PRINT 'FAIL ' + @probe + ' was accepted';
+    END TRY BEGIN CATCH IF ERROR_NUMBER() IN (547, 2601, 2627) PRINT 'OK ' + @probe + ' rejected (error ' + CAST(ERROR_NUMBER() AS varchar(10)) + ')'; ELSE BEGIN SET @failures += 1; PRINT 'FAIL ' + @probe + ' failed for another reason: ' + ERROR_MESSAGE(); END END CATCH;
+
+    SET @probe = N'invite marked used without an account';
+    BEGIN TRY
+        INSERT dbo.PortalInvites (BusinessId, CustomerId, CreatedByUserId, TokenHash, ExpiresAtUtc, UsedAtUtc) VALUES (@b2, @c2, @u2, HASHBYTES('SHA2_256', N'portal-5'), DATEADD(hour, 72, @now), @now);
+        SET @failures += 1; PRINT 'FAIL ' + @probe + ' was accepted';
     END TRY BEGIN CATCH IF ERROR_NUMBER() IN (547, 2601, 2627) PRINT 'OK ' + @probe + ' rejected (error ' + CAST(ERROR_NUMBER() AS varchar(10)) + ')'; ELSE BEGIN SET @failures += 1; PRINT 'FAIL ' + @probe + ' failed for another reason: ' + ERROR_MESSAGE(); END END CATCH;
 
     IF @failures > 0 THROW 50010, 'One or more negative probes were accepted by the schema.', 1;

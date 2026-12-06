@@ -19,7 +19,11 @@ public partial class Business
 
     public virtual ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
 
+    public virtual ICollection<CustomerAccountLink> CustomerAccountLinks { get; set; } = new List<CustomerAccountLink>();
+
     public virtual ICollection<Customer> Customers { get; set; } = new List<Customer>();
+
+    public virtual ICollection<PortalInvite> PortalInvites { get; set; } = new List<PortalInvite>();
 
     public virtual ICollection<RecoveryCase> RecoveryCases { get; set; } = new List<RecoveryCase>();
 

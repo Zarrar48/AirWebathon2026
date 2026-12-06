@@ -18,6 +18,12 @@ public partial class NafaFlowDbContext : DbContext
 
     public virtual DbSet<Customer> Customers { get; set; }
 
+    public virtual DbSet<CustomerAccount> CustomerAccounts { get; set; }
+
+    public virtual DbSet<CustomerAccountLink> CustomerAccountLinks { get; set; }
+
+    public virtual DbSet<PortalInvite> PortalInvites { get; set; }
+
     public virtual DbSet<RecoveryCase> RecoveryCases { get; set; }
 
     public virtual DbSet<RecoveryOffer> RecoveryOffers { get; set; }
@@ -138,6 +144,89 @@ public partial class NafaFlowDbContext : DbContext
                 .HasForeignKey(d => d.BusinessId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Customers_Businesses");
+        });
+
+        modelBuilder.Entity<CustomerAccount>(entity =>
+        {
+            entity.HasIndex(e => e.NormalizedEmail, "UX_CustomerAccounts_NormalizedEmail").IsUnique();
+
+            entity.Property(e => e.Id).HasDefaultValueSql("(newsequentialid())", "DF_CustomerAccounts_Id");
+            entity.Property(e => e.CreatedAtUtc)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(todatetimeoffset(sysutcdatetime(),'+00:00'))", "DF_CustomerAccounts_CreatedAtUtc");
+            entity.Property(e => e.Email).HasMaxLength(254);
+            entity.Property(e => e.IsActive).HasDefaultValue(true, "DF_CustomerAccounts_IsActive");
+            entity.Property(e => e.NormalizedEmail).HasMaxLength(254);
+            entity.Property(e => e.PasswordHash).HasMaxLength(512);
+            entity.Property(e => e.UpdatedAtUtc)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(todatetimeoffset(sysutcdatetime(),'+00:00'))", "DF_CustomerAccounts_UpdatedAtUtc");
+        });
+
+        modelBuilder.Entity<CustomerAccountLink>(entity =>
+        {
+            entity.HasIndex(e => e.AccountId, "IX_CustomerAccountLinks_Account");
+
+            entity.HasIndex(e => e.CustomerId, "UX_CustomerAccountLinks_Customer").IsUnique();
+
+            entity.Property(e => e.Id).HasDefaultValueSql("(newsequentialid())", "DF_CustomerAccountLinks_Id");
+            entity.Property(e => e.CreatedAtUtc)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(todatetimeoffset(sysutcdatetime(),'+00:00'))", "DF_CustomerAccountLinks_CreatedAtUtc");
+
+            entity.HasOne(d => d.Account).WithMany(p => p.CustomerAccountLinks)
+                .HasForeignKey(d => d.AccountId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_CustomerAccountLinks_Accounts");
+
+            entity.HasOne(d => d.Business).WithMany(p => p.CustomerAccountLinks)
+                .HasForeignKey(d => d.BusinessId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_CustomerAccountLinks_Businesses");
+
+            entity.HasOne(d => d.Customer).WithMany(p => p.CustomerAccountLinks)
+                .HasPrincipalKey(p => new { p.BusinessId, p.Id })
+                .HasForeignKey(d => new { d.BusinessId, d.CustomerId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_CustomerAccountLinks_Customers");
+        });
+
+        modelBuilder.Entity<PortalInvite>(entity =>
+        {
+            entity.HasIndex(e => new { e.BusinessId, e.CustomerId, e.UsedAtUtc, e.ExpiresAtUtc }, "IX_PortalInvites_Customer");
+
+            entity.HasIndex(e => e.TokenHash, "UX_PortalInvites_TokenHash").IsUnique();
+
+            entity.Property(e => e.Id).HasDefaultValueSql("(newsequentialid())", "DF_PortalInvites_Id");
+            entity.Property(e => e.CreatedAtUtc)
+                .HasPrecision(0)
+                .HasDefaultValueSql("(todatetimeoffset(sysutcdatetime(),'+00:00'))", "DF_PortalInvites_CreatedAtUtc");
+            entity.Property(e => e.ExpiresAtUtc).HasPrecision(0);
+            entity.Property(e => e.TokenHash)
+                .HasMaxLength(32)
+                .IsFixedLength();
+            entity.Property(e => e.UsedAtUtc).HasPrecision(0);
+
+            entity.HasOne(d => d.Business).WithMany(p => p.PortalInvites)
+                .HasForeignKey(d => d.BusinessId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_PortalInvites_Businesses");
+
+            entity.HasOne(d => d.UsedByAccount).WithMany(p => p.PortalInvites)
+                .HasForeignKey(d => d.UsedByAccountId)
+                .HasConstraintName("FK_PortalInvites_Accounts");
+
+            entity.HasOne(d => d.User).WithMany(p => p.PortalInvites)
+                .HasPrincipalKey(p => new { p.BusinessId, p.Id })
+                .HasForeignKey(d => new { d.BusinessId, d.CreatedByUserId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_PortalInvites_Users");
+
+            entity.HasOne(d => d.Customer).WithMany(p => p.PortalInvites)
+                .HasPrincipalKey(p => new { p.BusinessId, p.Id })
+                .HasForeignKey(d => new { d.BusinessId, d.CustomerId })
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_PortalInvites_Customers");
         });
 
         modelBuilder.Entity<RecoveryCase>(entity =>

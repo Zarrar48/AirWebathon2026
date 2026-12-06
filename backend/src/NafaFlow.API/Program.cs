@@ -20,6 +20,7 @@ var secureCookies = settings.RequireSecureCookies ? CookieSecurePolicy.Always : 
 builder.Services.AddNafaFlowInfrastructure(builder.Configuration);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserAccessor, HttpCurrentUser>();
+builder.Services.AddScoped<ICurrentAccountAccessor, HttpCurrentAccount>();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new UtcDateTimeOffsetConverter()));
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ProblemSupport.Customize);
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
@@ -54,10 +55,11 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 .IsPrincipalValidAsync(userId, businessId, role, ctx.HttpContext.RequestAborted);
         if (!ok) ctx.RejectPrincipal();
     };
-});
+}).AddCustomerPortalCookie(secureCookies);   // separate customer cookie scheme, see PortalEndpoints.cs
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("Member", p => p.RequireRole(UserRole.Owner, UserRole.Staff))
-    .AddPolicy("Owner", p => p.RequireRole(UserRole.Owner));
+    .AddPolicy("Owner", p => p.RequireRole(UserRole.Owner))
+    .AddPolicy(PortalAuth.Policy, PortalAuth.ConfigurePolicy);
 
 // CSRF: header token validated on every unsafe /api request
 builder.Services.AddAntiforgery(o =>
@@ -133,6 +135,7 @@ app.UseStaticFiles(staticOptions);
 
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UsePortalPrincipal();   // portal routes see the customer principal only; staff cookies are ignored there
 app.UseAuthorization();
 
 // CSRF validation (after authorization so 401/403 keep their meaning; before any endpoint executes)
@@ -156,6 +159,7 @@ var api = app.MapGroup("/api/v1");
 api.MapAuth();
 api.MapTenant();
 api.MapPublic();
+api.MapPortal();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 

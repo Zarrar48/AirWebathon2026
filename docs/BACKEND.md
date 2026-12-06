@@ -60,6 +60,8 @@ three parallel accepts (same appointment, one replacement), parallel bookings of
 | Threat | Mitigation |
 |---|---|
 | Cross-tenant access | `BusinessId` on every row, composite tenant FKs, per-request filter, body references checked in-tenant -> 404 |
+| Customer portal isolation | separate cookie scheme + `Customer` policy; account-rooted queries (exact linked `(BusinessId, CustomerId)`); foreign ids -> 404; tested in `Verify-Portal.ps1` |
+| Portal invite abuse | single-use, 72 h, SHA-256 only stored, existing account needs its password, auth/public rate limits, token redacted from errors and logs |
 | Offer link guessing | 32 random bytes (base64url, 43 chars); only SHA-256 stored; unknown/malformed -> 404; rate limited |
 | Offer link leaking data | public payload has no customer data or internal ids; the Problem Details `instance` is redacted to `/api/v1/public/offers/{token}` |
 | CSRF | `X-CSRF-TOKEN` required on every POST/PUT (cookie + header, bound to the principal); SameSite=Lax cookie |
@@ -141,7 +143,12 @@ dotnet run --project backend/src/NafaFlow.API --urls http://localhost:5080  # AP
 ./deployment/scripts/Smoke-Test.ps1                                        # register -> cancel -> recover -> dashboard (40 checks)
 ./deployment/scripts/Verify-Edges.ps1 -StaffEmail <staff> -StaffPassword <pw>   # roles, tenancy, races, expiry
 ./database/verification/Run-Verification.ps1 -Server '.\SQLEXPRESS'        # schema probes on a throwaway test database
+./deployment/scripts/Verify-Portal.ps1 -Database <db>                      # customer portal (invites, isolation, cancel, roles); optional -RateLimitedUrl, -ApiLog
 ```
+
+`Verify-Portal.ps1` uses `sqlcmd` fixtures scoped to its own rows (past appointment, expired invite), so pass the same database the API uses
+(`NafaFlow` or `NafaFlow_Test_*`); `-RateLimitedUrl` points to a second instance started with `NafaFlow__AuthRateLimitPerMinute=5`;
+`-ApiLog` is the API's stdout log, asserted to contain no invite token, customer email or password.
 
 `Verify-Edges.ps1` needs the demo seed (for the staff account) and a second API instance with
 `NafaFlow__OfferExpiryMinutes=0` on another port (`-ShortExpiryUrl`) to test expiry. Both scripts create their own
@@ -165,6 +172,7 @@ ids, parameters and success codes identical); `dotnet list package --vulnerable 
   GHSA-2fmv-rv2c-59x7). Remove the pin once `Microsoft.Data.SqlClient` ships a patched dependency, and re-run the vulnerability
   check.
 - Staff users cannot be created through the API (contract); they come from the demo seed.
+- **Customer portal limits**: no password reset or email verification (no email infrastructure), no unlinking; invite links are shared manually. See the "Customer portal" section of `DEVELOPMENT_CONTRACT.md`. Apply `database/upgrades/003_customer_portal.sql` (`Apply-Database.ps1` does) before running a build that includes the portal; a customer cancellation does not publish live updates unless the realtime hook is added in `AppointmentCancellation`.
 - Lazy expiry means an offer only changes state when something reads or writes the tenant; the public link and the dashboard
   both trigger it, so users never see a stale state.
 - `recoveredBookingValue` is an estimate of booked value. No payments exist in this product.

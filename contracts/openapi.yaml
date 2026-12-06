@@ -1,9 +1,14 @@
 openapi: 3.0.3
 info:
   title: NafaFlow API
-  version: 1.0.0
+  version: 1.1.0
   description: |
-    NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.0 (backend-owned).
+    NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.1 (backend-owned).
+    v1.1 adds the customer portal (tag `Portal`): a third role `customer` with its own cookie `nafaflow.portal`
+    (HttpOnly, SameSite=Lax, 8h, path `/api/v1/portal`). Customers are linked by a single-use invite link created by owner/staff;
+    nothing is sent automatically. Customer and staff sessions are separate: a customer cookie is never accepted by staff
+    endpoints and a staff cookie is ignored on `/portal/*`. On `/portal/*` fetch the CSRF token from `GET /portal/auth/csrf`
+    (it is bound to the portal identity) and fetch it again after accept/login/logout.
     All paths are under `/api/v1`. JSON is camelCase; date-times are ISO-8601 UTC with `Z`; money is PKR `decimal(18,2)`.
     Session: HttpOnly cookie `nafaflow.auth` (SameSite=Lax, 8h, non-persistent).
     CSRF: call `GET /auth/csrf` (sets cookie `nafaflow.csrf`, returns `{csrfToken}`) and send `X-CSRF-TOKEN` on every
@@ -26,6 +31,7 @@ tags:
   - name: Recovery
   - name: Public
   - name: Dashboard
+  - name: Portal
 security: []
 paths:
   /health:
@@ -467,6 +473,113 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /customers/{id}/portal-invite:
+    post:
+      tags: [Customers]
+      operationId: createPortalInvite
+      summary: Create a single-use customer portal invite link (owner or staff). The link is returned once and nothing is sent; the business shares it manually. Replaces any earlier unused invite. 409 if the customer already has a portal account.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '201': { description: Invite link ready (valid 72 hours, works once), content: { application/json: { schema: { $ref: '#/components/schemas/PortalInviteCreated' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /portal/invites/{token}:
+    get:
+      tags: [Portal]
+      operationId: getPortalInvite
+      summary: Public-safe invite summary (business name and the customer's first name only). Never cached.
+      parameters: [{ $ref: '#/components/parameters/InviteToken' }]
+      responses:
+        '200': { description: Invite, content: { application/json: { schema: { $ref: '#/components/schemas/PortalInvite' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /portal/invites/{token}/accept:
+    post:
+      tags: [Portal]
+      operationId: acceptPortalInvite
+      summary: Accept an invite. Creates the customer account, or re-uses the existing account for that email (the existing password is then required), links it to this customer and signs in. Invalid token 404, used 409, expired 410.
+      security: [{ portalCsrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/InviteToken' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PortalAcceptIn' } } } }
+      responses:
+        '200': { description: Linked and signed in; portal cookie set, content: { application/json: { schema: { $ref: '#/components/schemas/PortalSession' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /portal/auth/csrf:
+    get:
+      tags: [Portal]
+      operationId: getPortalCsrfToken
+      summary: Issue the antiforgery request token bound to the portal identity (anonymous or signed-in customer)
+      responses:
+        '200': { description: Token issued, content: { application/json: { schema: { $ref: '#/components/schemas/Csrf' } } } }
+  /portal/auth/login:
+    post:
+      tags: [Portal]
+      operationId: portalLogin
+      summary: Customer login (email and password)
+      security: [{ portalCsrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PortalLoginIn' } } } }
+      responses:
+        '200': { description: Signed in; portal cookie set, content: { application/json: { schema: { $ref: '#/components/schemas/PortalSession' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /portal/auth/logout:
+    post:
+      tags: [Portal]
+      operationId: portalLogout
+      summary: Customer sign out
+      security: [{ portalCookieAuth: [], portalCsrfHeader: [] }]
+      responses:
+        '204': { description: Signed out }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /portal/me:
+    get:
+      tags: [Portal]
+      operationId: getPortalSession
+      summary: The signed-in customer account and the businesses it is linked to
+      security: [{ portalCookieAuth: [] }]
+      responses:
+        '200': { description: Session, content: { application/json: { schema: { $ref: '#/components/schemas/PortalSession' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /portal/appointments:
+    get:
+      tags: [Portal]
+      operationId: listPortalAppointments
+      summary: The customer's own appointments across linked businesses. Upcoming (default) = confirmed and in the future, soonest first; past = everything else, latest first.
+      security: [{ portalCookieAuth: [] }]
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [upcoming, past, all], default: upcoming } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Own appointments only, content: { application/json: { schema: { $ref: '#/components/schemas/PortalAppointmentPage' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /portal/appointments/{id}/cancel:
+    post:
+      tags: [Portal]
+      operationId: cancelPortalAppointment
+      summary: Cancel one of the customer's own upcoming confirmed appointments. Opens the business's recovery case; the reason is stored prefixed with "Cancelled by customer" for the owner. Idempotent (repeating returns 200). 404 if the appointment is not linked to this account, 409 if it is not upcoming.
+      security: [{ portalCookieAuth: [], portalCsrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PortalCancelIn' } } } }
+      responses:
+        '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/PortalAppointment' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /dashboard:
     get:
       tags: [Dashboard]
@@ -484,12 +597,15 @@ components:
   securitySchemes:
     cookieAuth: { type: apiKey, in: cookie, name: nafaflow.auth, description: HttpOnly session cookie set by login/register }
     csrfHeader: { type: apiKey, in: header, name: X-CSRF-TOKEN, description: Token from GET /auth/csrf; required on every unsafe method }
+    portalCookieAuth: { type: apiKey, in: cookie, name: nafaflow.portal, description: HttpOnly customer session cookie (path /api/v1/portal) set by portal login or invite accept }
+    portalCsrfHeader: { type: apiKey, in: header, name: X-CSRF-TOKEN, description: Token from GET /portal/auth/csrf (bound to the portal identity); required on every unsafe /portal request }
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     Token: { name: token, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }, description: Opaque base64url offer token }
     Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
     PageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
     Q: { name: q, in: query, schema: { type: string }, description: Case-insensitive contains }
+    InviteToken: { name: token, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }, description: Opaque base64url portal invite token (single use) }
   responses:
     ValidationError: { description: Validation or antiforgery failure, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
     Unauthorized: { description: Not authenticated, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
@@ -520,7 +636,7 @@ components:
       required: [csrfToken]
       properties: { csrfToken: { type: string } }
     Currency: { type: string, enum: [PKR] }
-    Role: { type: string, enum: [owner, staff] }
+    Role: { type: string, enum: [owner, staff], description: Staff roles. Customers use the separate portal session and are never a Role. }
     AppointmentStatus: { type: string, enum: [confirmed, cancelled, completed, noShow] }
     WaitlistStatus: { type: string, enum: [waiting, booked, withdrawn] }
     Priority: { type: string, enum: [normal, high] }
@@ -813,6 +929,72 @@ components:
       required: [items, totalCount, page, pageSize]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/Case' } }
+        totalCount: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    PortalInviteCreated:
+      type: object
+      required: [inviteUrl, expiresAtUtc]
+      properties:
+        inviteUrl: { type: string, description: Shown once. Share it manually; nothing is sent. }
+        expiresAtUtc: { type: string, format: date-time }
+    PortalInvite:
+      type: object
+      required: [businessName, customerFirstName, requiresEmail, expiresAtUtc]
+      properties:
+        businessName: { type: string }
+        customerFirstName: { type: string }
+        requiresEmail: { type: boolean, description: True when the customer has no email on file and must supply one when accepting }
+        expiresAtUtc: { type: string, format: date-time }
+    PortalAcceptIn:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string, minLength: 10, maxLength: 128, description: New password, or the existing password when an account for this email already exists }
+        email: { type: string, format: email, maxLength: 254, description: Required only when the customer has no email on file }
+    PortalLoginIn:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    PortalCancelIn:
+      type: object
+      required: [reason]
+      properties: { reason: { type: string, minLength: 1, maxLength: 450 } }
+    PortalBusiness:
+      type: object
+      required: [id, name, customerFirstName]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        customerFirstName: { type: string }
+    PortalSession:
+      type: object
+      required: [email, businesses]
+      properties:
+        email: { type: string }
+        businesses: { type: array, items: { $ref: '#/components/schemas/PortalBusiness' } }
+    PortalAppointment:
+      type: object
+      required: [id, businessName, serviceName, staffFirstName, startAtUtc, endAtUtc, price, currency, status, canCancel]
+      description: Only what the customer should see. No notes, no other customers, no internal ids.
+      properties:
+        id: { type: string, format: uuid }
+        businessName: { type: string }
+        serviceName: { type: string }
+        staffFirstName: { type: string }
+        startAtUtc: { type: string, format: date-time }
+        endAtUtc: { type: string, format: date-time }
+        price: { type: number, multipleOf: 0.01 }
+        currency: { $ref: '#/components/schemas/Currency' }
+        status: { $ref: '#/components/schemas/AppointmentStatus' }
+        canCancel: { type: boolean, description: True for confirmed appointments that start in the future }
+    PortalAppointmentPage:
+      type: object
+      required: [items, totalCount, page, pageSize]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/PortalAppointment' } }
         totalCount: { type: integer }
         page: { type: integer }
         pageSize: { type: integer }

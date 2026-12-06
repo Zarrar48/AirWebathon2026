@@ -31,7 +31,7 @@ public sealed class AppointmentRow
 }
 
 public sealed class AppointmentService(NafaFlowDbContext db, ICurrentUserAccessor current, BusinessTransaction transaction,
-    RecoveryEngine engine) : IAppointmentService
+    RecoveryEngine engine, AppointmentCancellation cancellation) : IAppointmentService
 {
     private IQueryable<AppointmentRow> Rows(Guid bid) =>
         from a in db.Appointments.AsNoTracking()
@@ -147,51 +147,8 @@ public sealed class AppointmentService(NafaFlowDbContext db, ICurrentUserAccesso
         var reason = Validate.RequiredReason(errors, "reason", input.Reason);
         errors.ThrowIfAny();
 
-        var caseId = await transaction.RunAsync(bid, async _ =>
-        {
-            var now = engine.Now();
-            await engine.NormalizeAsync(bid, ct);
-            var appt = await db.Appointments.FirstOrDefaultAsync(a => a.Id == id && a.BusinessId == bid, ct)
-                ?? throw new NotFoundException("Appointment not found.");
-
-            // Idempotent: repeating a cancellation returns the existing case
-            if (appt.Status == AppointmentStatus.Cancelled)
-            {
-                var existing = await db.RecoveryCases.AsNoTracking()
-                    .Where(c => c.OriginalAppointmentId == id && c.BusinessId == bid).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
-                if (existing is { } existingId) return existingId;
-            }
-            else if (appt.Status != AppointmentStatus.Confirmed)
-                throw new ConflictException("Only confirmed appointments can be cancelled.");
-
-            appt.Status = AppointmentStatus.Cancelled;
-            appt.CancelReason = reason;
-            appt.CancelledAtUtc = now;
-            appt.UpdatedAtUtc = now;
-
-            // Cancelled replacement: the case it recovered is no longer recovered
-            if (appt.RecoveryCaseId is { } priorId)
-            {
-                var prior = await db.RecoveryCases.FirstOrDefaultAsync(c => c.Id == priorId && c.BusinessId == bid, ct);
-                if (prior is { Status: CaseStatus.Recovered })
-                    await engine.CloseCaseAsync(prior, CaseStatus.Closed, CloseReasonCode.ReplacementCancelled,
-                        "The replacement appointment was cancelled.", now, ct);
-            }
-
-            // Recovery case for this cancellation: open while the slot is still in the future
-            var future = appt.StartAtUtc > now;
-            var recoveryCase = new RecoveryCase
-            {
-                Id = Guid.CreateVersion7(), BusinessId = bid, OriginalAppointmentId = appt.Id,
-                Status = future ? CaseStatus.Open : CaseStatus.Expired,
-                ClosedAtUtc = future ? null : now,
-                CloseReason = future ? null : "Cancelled after the slot start time.",
-                CreatedAtUtc = now, UpdatedAtUtc = now,
-            };
-            db.RecoveryCases.Add(recoveryCase);
-            await db.SaveChangesAsync(ct);
-            return recoveryCase.Id;
-        }, ct);
+        // Same rule as the customer portal: see AppointmentCancellation
+        var caseId = await cancellation.CancelAsync(bid, id, reason, requireFuture: false, ct);
 
         return new CancelResult(await GetAsync(id, ct), await engine.GetCaseDtoAsync(bid, caseId, ct));
     }

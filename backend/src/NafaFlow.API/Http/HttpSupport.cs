@@ -50,10 +50,10 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
 
 public static partial class ProblemSupport
 {
-    [GeneratedRegex(@"^(/api/v1/public/offers/)[^/]+")]
+    [GeneratedRegex(@"^(/api/v1/(?:public/offers|portal/invites)/)[^/]+")]
     private static partial Regex TokenPath();
 
-    // Offer tokens never appear in problem responses or logs
+    // Offer and portal invite tokens never appear in problem responses or logs
     public static string RedactPath(PathString path) => TokenPath().Replace(path.Value ?? "", "$1{token}");
 
     public static void Customize(ProblemDetailsContext context)
