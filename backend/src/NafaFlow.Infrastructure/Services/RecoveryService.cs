@@ -52,13 +52,15 @@ public sealed class RecoveryService(NafaFlowDbContext db, ICurrentUserAccessor c
         if (!await db.RecoveryCases.AnyAsync(c => c.Id == id && c.BusinessId == bid, ct))
             throw new NotFoundException("Recovery case not found.");
 
-        return await (from o in db.RecoveryOffers.AsNoTracking()
-                      where o.BusinessId == bid && o.RecoveryCaseId == id
-                      join w in db.WaitlistEntries on o.WaitlistEntryId equals w.Id
-                      join c in db.Customers on w.CustomerId equals c.Id
-                      orderby o.CreatedAtUtc, o.Id
-                      select new OfferSummaryDto(o.Id, o.WaitlistEntryId, c.Name, o.Score, o.Status, o.ExpiresAtUtc, o.RespondedAtUtc))
+        var rows = await (from o in db.RecoveryOffers.AsNoTracking()
+                          where o.BusinessId == bid && o.RecoveryCaseId == id
+                          join w in db.WaitlistEntries on o.WaitlistEntryId equals w.Id
+                          join c in db.Customers on w.CustomerId equals c.Id
+                          select new { o.CreatedAtUtc, Offer = new OfferSummaryDto(o.Id, o.WaitlistEntryId, c.Name, o.Score, o.Status, o.ExpiresAtUtc, o.RespondedAtUtc) })
             .ToListAsync(ct);
+        // Oldest first. CreatedAtUtc has 1s resolution, so ties fall back to the time-ordered (v7) id in memory;
+        // SQL Server's uniqueidentifier ordering is not chronological.
+        return rows.OrderBy(r => r.CreatedAtUtc).ThenBy(r => r.Offer.Id).Select(r => r.Offer).ToList();
     }
 
     // Issue offer: re-evaluate eligibility inside the tenant lock, one pending offer per case, hash-only token storage

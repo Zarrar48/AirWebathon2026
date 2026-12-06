@@ -12,39 +12,7 @@ param([string]$BaseUrl = "http://localhost:5080")
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Net.Http
 
-$script:failures = 0
-function Check([string]$name, [bool]$ok, [string]$info = "") {
-    if ($ok) { Write-Host "PASS  $name" } else { Write-Host "FAIL  $name $info"; $script:failures++ }
-}
-
-# Cookie-aware HTTP client with CSRF handling (built at runtime so Add-Type has already loaded System.Net.Http)
-function New-ApiClient([string]$base) {
-    $handler = New-Object System.Net.Http.HttpClientHandler
-    $handler.CookieContainer = New-Object System.Net.CookieContainer
-    $handler.UseCookies = $true
-    $client = [pscustomobject]@{ Http = (New-Object System.Net.Http.HttpClient($handler)); Base = $base.TrimEnd('/'); Csrf = $null }
-    $client | Add-Member -MemberType ScriptMethod -Name RefreshCsrf -Value {
-        $r = $this.Send("GET", "/auth/csrf", $null, $false)
-        $this.Csrf = $r.Json.csrfToken
-    }
-    # Returns @{ Status; Json; Raw; ContentType }
-    $client | Add-Member -MemberType ScriptMethod -Name Send -Value {
-        param([string]$method, [string]$path, $body, $withCsrf = $true)
-        $req = New-Object System.Net.Http.HttpRequestMessage ([System.Net.Http.HttpMethod]::new($method)), "$($this.Base)/api/v1$path"
-        if ($withCsrf -and $this.Csrf) { $req.Headers.Add("X-CSRF-TOKEN", $this.Csrf) }
-        if ($null -ne $body) {
-            $req.Content = New-Object System.Net.Http.StringContent (($body | ConvertTo-Json -Depth 8 -Compress)), ([Text.Encoding]::UTF8), "application/json"
-        } elseif ($method -ne "GET") {
-            $req.Content = New-Object System.Net.Http.StringContent "{}", ([Text.Encoding]::UTF8), "application/json"
-        }
-        $resp = $this.Http.SendAsync($req).GetAwaiter().GetResult()
-        $raw = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
-        $json = $null
-        if ($raw) { try { $json = $raw | ConvertFrom-Json } catch { } }
-        return @{ Status = [int]$resp.StatusCode; Json = $json; Raw = $raw; ContentType = $resp.Content.Headers.ContentType }
-    }
-    return $client
-}
+. "$PSScriptRoot/ApiClient.ps1"
 
 $run = [Guid]::NewGuid().ToString("N").Substring(0, 8)
 $email = "smoke-$run@example.test"
@@ -83,7 +51,6 @@ $r = $owner.Send("POST", "/customers", @{ name = "No contact" }); Check "custome
 
 # Booking: tomorrow 14:00 PKT = 09:00Z
 $tomorrow = (Get-Date).ToUniversalTime().AddHours(5).Date.AddDays(1)   # PKT date
-function PktToUtc([datetime]$day, [int]$hour) { return $day.AddHours($hour - 5).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") }
 $start = PktToUtc $tomorrow 14
 $r = $owner.Send("POST", "/appointments", @{ customerId = $a.id; staffId = $staff.id; serviceId = $svc.id; startAtUtc = $start })
 Check "book appointment -> 201 with price snapshot" ($r.Status -eq 201 -and $r.Json.price -eq 3000 -and $r.Json.endAtUtc -eq (PktToUtc $tomorrow 15))
