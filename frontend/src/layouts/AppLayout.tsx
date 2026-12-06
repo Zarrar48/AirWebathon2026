@@ -134,9 +134,15 @@ function RouteProgress() {
   )
 }
 
-// Shown only while the live connection is genuinely up; otherwise polling and manual refresh still work
+// "Live" while the connection is up. Otherwise say so: the client keeps retrying and refreshes the open lists every 20 seconds
 function LiveBadge({ status }: { status: LiveStatus }) {
-  if (status !== 'live') return null
+  if (status !== 'live') {
+    return (
+      <span role="status" title="Live updates are reconnecting. The page refreshes itself every 20 seconds meanwhile." className="hidden items-center gap-1.5 rounded-sm border border-line bg-surface px-2 py-1 text-xs font-semibold text-muted sm:inline-flex">
+        <span aria-hidden="true" className="inline-flex size-1.5 bg-warning" />{status === 'offline' ? 'Reconnecting' : 'Connecting'}
+      </span>
+    )
+  }
   return (
     <span role="status" title="Updates appear automatically" className="hidden items-center gap-1.5 rounded-sm border border-line bg-surface px-2 py-1 text-xs font-semibold text-success sm:inline-flex">
       <span aria-hidden="true" className="relative flex size-1.5"><span className="absolute inline-flex size-full animate-ping bg-success opacity-60" /><span className="relative inline-flex size-1.5 bg-success" /></span>Live
