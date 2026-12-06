@@ -374,6 +374,31 @@ existed: `POST /appointments` rejects an appointment that is not fully inside th
 shortens its day keeps its earlier bookings. Replacement bookings made from a recovery offer reuse the cancelled slot and are not re-checked.
 **Not built:** per-weekday hours, days closed, breaks, per-staff hours, holidays. `deployment/scripts/Verify-WorkingHours.ps1` drives the behaviour.
 
+## Roles and user management
+
+Three roles per business (`Users.Role`, `008_user_roles.sql`), enforced twice: by authorization policies on the routes and by a guard inside the service
+(`RequireOwner`, `RequireManager`), so a service called from somewhere else cannot skip the check.
+
+| Capability | owner (admin) | manager | staff |
+|---|---|---|---|
+| Users: list, create, update role / status / name, set a password | yes | 403 | 403 |
+| Business settings: name, working hours, logo | yes | 403 | 403 |
+| Services and team roster: create, replace | yes | yes | 403 |
+| Customers, appointments, payment marking, waitlist, recovery, portal invites, dashboard, insights | yes | yes | yes |
+| Reads of services, team roster and business | yes | yes | yes |
+| Change own password | yes | yes | yes |
+
+Policies in `Program.cs`: `Member` (owner, manager, staff), `Manager` (owner, manager), `Owner`. The signed-in cookie is revalidated on every request
+against the database (role and active flag), so a role change or deactivation applies at the user's next request: the old session gets 401 and the user signs
+in again with the new role. `UserService` runs every write under the tenant lock and re-checks inside the lock that the acting user is still an active owner.
+Nobody can change their own role or deactivate themself (409), which keeps at least one active owner in every business; a second owner can demote the first.
+Passwords are hashed with ASP.NET Core Identity's hasher and never returned. The owner sets an initial password (nothing is emailed) and the user changes it
+with `POST /auth/change-password` (rate limited like login).
+
+**Not built:** an email invite or password-reset link (there is no outbound channel), forcing a password change at first sign-in, ending a user's open sessions
+when their password is reset (only a role change or deactivation does), linking a login account to a bookable team member (`/staff`), per-permission custom roles,
+an audit trail of who changed what, two-factor sign-in. `deployment/scripts/Verify-UserManagement.ps1` drives the behaviour.
+
 ## Customer status (active / inactive)
 
 `Customers.IsActive` (`007_customer_active.sql`, default 1, so existing customers are unchanged) is set with the existing `PUT /customers/{id}`
@@ -427,6 +452,7 @@ dotnet run --project backend/src/NafaFlow.API --urls http://localhost:5080  # AP
 ./deployment/scripts/Verify-WorkingHours.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # per-business working hours
 ./deployment/scripts/Verify-Portal.ps1 -Database <db>                      # customer portal (invites, isolation, cancel, roles); optional -RateLimitedUrl, -ApiLog
 ./deployment/scripts/Verify-CustomerStatus.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # customer active / inactive
+./deployment/scripts/Verify-UserManagement.ps1 -Database <db> -OwnerEmail <o> -OwnerPassword <pw> -StaffEmail <s> -StaffPassword <pw>   # roles and user management
 cd deployment/scripts/realtime; npm ci; node Verify-Realtime.mjs --base http://localhost:5080   # SignalR live updates (see below)
 ```
 `Verify-Portal.ps1` uses `sqlcmd` fixtures scoped to its own rows (past appointment, expired invite), so pass the same database the API uses
@@ -463,7 +489,7 @@ contract identical (39 operations), `dotnet build` 0 warnings and 0 errors in De
   pulled in by `Microsoft.Data.SqlClient` 6.1.6 (9.0.11) carries two published advisories (GHSA-846f-f764-76mx,
   GHSA-2fmv-rv2c-59x7). Remove the pin once `Microsoft.Data.SqlClient` ships a patched dependency, and re-run the vulnerability
   check.
-- Staff users cannot be created through the API (contract); they come from the demo seed.
+- Login accounts are created by the owner through `POST /users` (see Roles and user management); the demo seed still creates one owner and one staff user.
 - **Customer portal limits**: no password reset or email verification (no email infrastructure), no unlinking; invite links are shared manually. See the "Customer portal" section of `DEVELOPMENT_CONTRACT.md`. Apply `database/schema/004_customer_portal.sql` (`Apply-Database.ps1` does) before running a build that includes the portal; a customer cancellation does not publish live updates unless the realtime hook is added in `AppointmentCancellation`.
 - Lazy expiry means an offer only changes state when something reads or writes the tenant; the public link and the dashboard
   both trigger it, so users never see a stale state. When a read path persists such an expiry it also pushes a live update

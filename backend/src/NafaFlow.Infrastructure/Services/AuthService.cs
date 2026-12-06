@@ -88,11 +88,31 @@ public sealed class AuthService(NafaFlowDbContext db, ICurrentUserAccessor curre
 
     public static string Normalize(string email) => email.Trim().ToUpperInvariant();
 
-    public static void ValidatePassword(ErrorBag errors, string? password)
+    public static void ValidatePassword(ErrorBag errors, string? password, string field = "password")
     {
-        if (string.IsNullOrEmpty(password)) errors.Add("password", "Password is required.");
+        if (string.IsNullOrEmpty(password)) errors.Add(field, "Password is required.");
         else if (password.Length is < Validate.PasswordMin or > Validate.PasswordMax)
-            errors.Add("password", $"Password must be {Validate.PasswordMin}-{Validate.PasswordMax} characters.");
+            errors.Add(field, $"Password must be {Validate.PasswordMin}-{Validate.PasswordMax} characters.");
+    }
+
+    public async Task ChangePasswordAsync(ChangePasswordIn input, CancellationToken ct)
+    {
+        var principal = current.Require();
+        var errors = new ErrorBag();
+        if (string.IsNullOrEmpty(input.CurrentPassword)) errors.Add("currentPassword", "Current password is required.");
+        ValidatePassword(errors, input.NewPassword, "newPassword");
+        errors.ThrowIfAny();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == principal.UserId && u.BusinessId == principal.BusinessId && u.IsActive, ct)
+            ?? throw new UnauthorizedAppException();
+        // A wrong current password is a field error (400), not a 401, so the client does not treat it as a lost session
+        if (_hasher.VerifyHashedPassword(user, user.PasswordHash, input.CurrentPassword!) == PasswordVerificationResult.Failed)
+            throw new ValidationException("currentPassword", "Current password is incorrect.");
+        if (input.NewPassword == input.CurrentPassword)
+            throw new ValidationException("newPassword", "Choose a password different from the current one.");
+        user.PasswordHash = _hasher.HashPassword(user, input.NewPassword!);
+        user.UpdatedAtUtc = Validate.ToUtcSeconds(clock.GetUtcNow());
+        await db.SaveChangesAsync(ct);
     }
 
     internal static SessionDto ToSession(User user, Business business, string? logoVersion = null)

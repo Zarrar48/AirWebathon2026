@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: NafaFlow API
-  version: 1.6.0
+  version: 1.7.0
   description: |
     NafaFlow - Intelligent Appointment & Revenue Recovery Platform. Contract v1.3 (backend-owned).
     v1.3 adds the customer portal (tag `Portal`): a third role `customer` with its own cookie `nafaflow.portal`
@@ -25,6 +25,7 @@ servers:
 tags:
   - name: System
   - name: Auth
+  - name: Users
   - name: Business
   - name: Catalog
   - name: Customers
@@ -96,6 +97,77 @@ paths:
         '204': { description: Signed out }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      operationId: changePassword
+      summary: Change the signed-in user's own password (current password required). A wrong current password is a 400 on currentPassword, not a 401. Other sessions stay signed in.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ChangePasswordIn' } } } }
+      responses:
+        '204': { description: Password changed }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: Login accounts of the business, by name (owner only). Never returns a password or hash.
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+        - { $ref: '#/components/parameters/Q' }
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/Role' } }
+        - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        '200': { description: Users, content: { application/json: { schema: { $ref: '#/components/schemas/UserPage' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Users]
+      operationId: createUser
+      summary: Create a login account with an initial password the owner shares (owner only). Nothing is emailed. 409 when the email is already used by any account.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UserIn' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } }, headers: { Location: { schema: { type: string } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /users/{id}:
+    put:
+      tags: [Users]
+      operationId: updateUser
+      summary: Change a user's name, role or status (owner only). Only the fields sent change. A role change or deactivation ends that user's open sessions at once. Nobody can change their own role or deactivate themself (409), so a business always keeps an active owner.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UserUpdateIn' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/User' } } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /users/{id}/password:
+    post:
+      tags: [Users]
+      operationId: setUserPassword
+      summary: Set a new password for another user (owner only). 409 for your own account (use changePassword). Open sessions of that user are not ended.
+      security: [{ cookieAuth: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PasswordIn' } } } }
+      responses:
+        '204': { description: Password set }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /business:
     get:
       tags: [Business]
@@ -208,7 +280,7 @@ paths:
     post:
       tags: [Catalog]
       operationId: createService
-      summary: Create a service (owner only)
+      summary: Create a service (owner or manager)
       security: [{ cookieAuth: [], csrfHeader: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceIn' } } } }
       responses:
@@ -220,7 +292,7 @@ paths:
     put:
       tags: [Catalog]
       operationId: updateService
-      summary: Replace a service (owner only). Archiving (isActive=false) is rejected with 409 while future confirmed appointments exist.
+      summary: Replace a service (owner or manager). Archiving (isActive=false) is rejected with 409 while future confirmed appointments exist.
       security: [{ cookieAuth: [], csrfHeader: [] }]
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ServiceIn' } } } }
@@ -247,7 +319,7 @@ paths:
     post:
       tags: [Catalog]
       operationId: createStaff
-      summary: Create a staff member (owner only)
+      summary: Create a staff member (owner or manager)
       security: [{ cookieAuth: [], csrfHeader: [] }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffIn' } } } }
       responses:
@@ -259,7 +331,7 @@ paths:
     put:
       tags: [Catalog]
       operationId: updateStaff
-      summary: Replace a staff member (owner only). Archiving is rejected with 409 while future confirmed appointments exist.
+      summary: Replace a staff member (owner or manager). Archiving is rejected with 409 while future confirmed appointments exist.
       security: [{ cookieAuth: [], csrfHeader: [] }]
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffIn' } } } }
@@ -801,7 +873,7 @@ components:
       required: [csrfToken]
       properties: { csrfToken: { type: string } }
     Currency: { type: string, enum: [PKR] }
-    Role: { type: string, enum: [owner, staff], description: Staff roles. Customers use the separate portal session and are never a Role. }
+    Role: { type: string, enum: [owner, manager, staff], description: 'Login roles of a business. owner = the admin (users, settings), manager = also services and the team roster, staff = day-to-day work. Customers use the separate portal session and are never a Role.' }
     AppointmentStatus: { type: string, enum: [confirmed, cancelled, completed, noShow] }
     WaitlistStatus: { type: string, enum: [waiting, booked, withdrawn] }
     Priority: { type: string, enum: [normal, high] }
@@ -1168,6 +1240,51 @@ components:
       required: [items, totalCount, page, pageSize]
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/Staff' } }
+        totalCount: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    User:
+      type: object
+      required: [id, name, email, role, isActive, createdAtUtc, isCurrent]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        isActive: { type: boolean }
+        createdAtUtc: { type: string, format: date-time }
+        isCurrent: { type: boolean, description: True for the signed-in user }
+    UserIn:
+      type: object
+      required: [name, email, role, password]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        email: { type: string, maxLength: 254 }
+        role: { $ref: '#/components/schemas/Role' }
+        password: { type: string, minLength: 10, maxLength: 128, description: Initial password the owner shares with the user }
+    UserUpdateIn:
+      type: object
+      description: At least one field. Omitted fields are unchanged.
+      properties:
+        name: { type: string, minLength: 2, maxLength: 100 }
+        role: { $ref: '#/components/schemas/Role' }
+        isActive: { type: boolean }
+    PasswordIn:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string, minLength: 10, maxLength: 128 }
+    ChangePasswordIn:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string }
+        newPassword: { type: string, minLength: 10, maxLength: 128 }
+    UserPage:
+      type: object
+      required: [items, totalCount, page, pageSize]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/User' } }
         totalCount: { type: integer }
         page: { type: integer }
         pageSize: { type: integer }

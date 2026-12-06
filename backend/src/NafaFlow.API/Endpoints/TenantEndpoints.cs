@@ -2,7 +2,7 @@ using NafaFlow.Application;
 
 namespace NafaFlow.API.Endpoints;
 
-// Authenticated, tenant-scoped endpoints. Role policy: "Member" = owner|staff, "Owner" = owner only.
+// Authenticated, tenant-scoped endpoints. Role policy: "Member" = owner|manager|staff, "Manager" = owner|manager, "Owner" = owner only.
 public static class TenantEndpoints
 {
     public static void MapTenant(this IEndpointRouteBuilder api)
@@ -26,10 +26,10 @@ public static class TenantEndpoints
             {
                 var created = await s.CreateServiceAsync(body ?? new ServiceIn(null, null, null, null), ct);
                 return Results.Created($"/api/v1/services/{created.Id}", created);
-            }).RequireAuthorization("Owner").WithName("createService").Produces<ServiceDto>(201);
+            }).RequireAuthorization("Manager").WithName("createService").Produces<ServiceDto>(201);
         secured.MapPut("/services/{id:guid}", async (Guid id, ServiceIn? body, ICatalogService s, CancellationToken ct) =>
                 Results.Ok(await s.UpdateServiceAsync(id, body ?? new ServiceIn(null, null, null, null), ct)))
-            .RequireAuthorization("Owner").WithName("updateService").Produces<ServiceDto>();
+            .RequireAuthorization("Manager").WithName("updateService").Produces<ServiceDto>();
 
         // Staff
         secured.MapGet("/staff", async (string? q, bool? active, int? page, int? pageSize, ICatalogService s, CancellationToken ct) =>
@@ -39,10 +39,10 @@ public static class TenantEndpoints
             {
                 var created = await s.CreateStaffAsync(body ?? new StaffIn(null, null), ct);
                 return Results.Created($"/api/v1/staff/{created.Id}", created);
-            }).RequireAuthorization("Owner").WithName("createStaff").Produces<StaffDto>(201);
+            }).RequireAuthorization("Manager").WithName("createStaff").Produces<StaffDto>(201);
         secured.MapPut("/staff/{id:guid}", async (Guid id, StaffIn? body, ICatalogService s, CancellationToken ct) =>
                 Results.Ok(await s.UpdateStaffAsync(id, body ?? new StaffIn(null, null), ct)))
-            .RequireAuthorization("Owner").WithName("updateStaff").Produces<StaffDto>();
+            .RequireAuthorization("Manager").WithName("updateStaff").Produces<StaffDto>();
 
         // Customers
         secured.MapGet("/customers", async (string? q, bool? active, int? page, int? pageSize, ICustomerService s, CancellationToken ct) =>

@@ -85,7 +85,7 @@ public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor cu
     public async Task<ServiceDto> CreateServiceAsync(ServiceIn input, CancellationToken ct)
     {
         var principal = current.Require();
-        principal.RequireOwner();
+        principal.RequireManager();
         var (name, duration, price, isActive) = ValidateService(input);
         var now = Validate.ToUtcSeconds(clock.GetUtcNow());
         var entity = new Service
@@ -102,7 +102,7 @@ public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor cu
     public async Task<ServiceDto> UpdateServiceAsync(Guid id, ServiceIn input, CancellationToken ct)
     {
         var principal = current.Require();
-        principal.RequireOwner();
+        principal.RequireManager();
         var (name, duration, price, isActive) = ValidateService(input);
 
         return await transaction.RunAsync(principal.BusinessId, async _ =>
@@ -143,7 +143,7 @@ public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor cu
     public async Task<StaffDto> CreateStaffAsync(StaffIn input, CancellationToken ct)
     {
         var principal = current.Require();
-        principal.RequireOwner();
+        principal.RequireManager();
         var (name, isActive) = ValidateStaff(input);
         var now = Validate.ToUtcSeconds(clock.GetUtcNow());
         var entity = new StaffMember
@@ -160,7 +160,7 @@ public sealed class CatalogService(NafaFlowDbContext db, ICurrentUserAccessor cu
     public async Task<StaffDto> UpdateStaffAsync(Guid id, StaffIn input, CancellationToken ct)
     {
         var principal = current.Require();
-        principal.RequireOwner();
+        principal.RequireManager();
         var (name, isActive) = ValidateStaff(input);
 
         return await transaction.RunAsync(principal.BusinessId, async _ =>

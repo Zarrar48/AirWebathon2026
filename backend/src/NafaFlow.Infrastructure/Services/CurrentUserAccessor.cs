@@ -15,4 +15,10 @@ public static class PrincipalGuards
     {
         if (user.Role != UserRole.Owner) throw new ForbiddenException("Only the business owner can change this.");
     }
+
+    // Catalog writes (services, team roster): the owner or a manager
+    public static void RequireManager(this ICurrentUser user)
+    {
+        if (user.Role != UserRole.Owner && user.Role != UserRole.Manager) throw new ForbiddenException("Only the business owner or a manager can change this.");
+    }
 }

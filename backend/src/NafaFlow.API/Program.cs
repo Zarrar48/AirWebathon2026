@@ -60,7 +60,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     };
 }).AddCustomerPortalCookie(secureCookies);   // separate customer cookie scheme, see PortalEndpoints.cs
 builder.Services.AddAuthorizationBuilder()
-    .AddPolicy("Member", p => p.RequireRole(UserRole.Owner, UserRole.Staff))
+    .AddPolicy("Member", p => p.RequireRole(UserRole.Owner, UserRole.Manager, UserRole.Staff))
+    .AddPolicy("Manager", p => p.RequireRole(UserRole.Owner, UserRole.Manager))
     .AddPolicy("Owner", p => p.RequireRole(UserRole.Owner))
     .AddPolicy(PortalAuth.Policy, PortalAuth.ConfigurePolicy);
 
@@ -163,6 +164,7 @@ app.Use(async (ctx, next) =>
 var api = app.MapGroup("/api/v1");
 api.MapAuth();
 api.MapTenant();
+api.MapUsers();
 api.MapPublic();
 api.MapPortal();
 api.MapBusinessLogo();

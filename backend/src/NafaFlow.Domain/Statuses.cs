@@ -61,8 +61,10 @@ public static class OfferStatus
 
 public static class UserRole
 {
-    public const string Owner = "owner";
-    public const string Staff = "staff";
+    public const string Owner = "owner";      // the business admin: users, settings, everything below
+    public const string Manager = "manager";  // also edits services and the team roster
+    public const string Staff = "staff";      // day-to-day work: customers, appointments, waitlist, recovery
+    public static readonly IReadOnlyList<string> All = [Owner, Manager, Staff];
 }
 
 // Internal close codes (never serialized to public DTOs)
