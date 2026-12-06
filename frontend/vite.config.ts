@@ -42,7 +42,7 @@ export default defineConfig(({ command, mode }) => {
         },
         injectManifest: {
           // Static assets only: never HTML routes, API or offer pages
-          globPatterns: ['assets/**/*.{js,css}', 'icons/**/*.png', 'favicon.svg', 'offline.html'],
+          globPatterns: ['assets/**/*.{js,css,woff2}', 'icons/**/*.png', 'favicon.svg', 'offline.html'],
         },
         devOptions: { enabled: false },
       }),
@@ -53,6 +53,8 @@ export default defineConfig(({ command, mode }) => {
       strictPort: true,
       proxy: {
         '/api': { target: env.VITE_PROXY_TARGET || 'http://localhost:5080', changeOrigin: false },
+        // SignalR live updates (websocket upgrade)
+        '/hubs': { target: env.VITE_PROXY_TARGET || 'http://localhost:5080', changeOrigin: false, ws: true },
       },
     },
     build: { sourcemap: false, target: 'es2023' },

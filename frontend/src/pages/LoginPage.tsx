@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { AuthShell } from '@/features/auth/AuthShell'
+import { AuthCard } from '@/features/auth/AuthShell'
 import { safeRedirect, useAuth } from '@/features/auth/AuthProvider'
 import { FormField, Input, PasswordInput } from '@/components/forms/Fields'
 import { Button } from '@/components/ui/Button'
@@ -30,7 +30,7 @@ export default function LoginPage() {
   })
 
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to your salon workspace." footer={<>New to NafaFlow? <Link to="/register" className="font-semibold text-action underline underline-offset-4">Create an account</Link></>}>
+    <AuthCard title="Welcome back" subtitle="Sign in to your salon workspace." footer={<>New to NafaFlow? <Link to="/register" className="font-semibold text-action underline underline-offset-4">Create an account</Link></>}>
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         <InlineError error={formError} />
         <FormField label="Email" error={errors.email?.message} required>
@@ -41,6 +41,6 @@ export default function LoginPage() {
         </FormField>
         <Button type="submit" size="lg" loading={isSubmitting}>Sign in</Button>
       </form>
-    </AuthShell>
+    </AuthCard>
   )
 }

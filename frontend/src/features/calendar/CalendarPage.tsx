@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button, IconButton } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/Cards'
 import { EmptyState, ErrorState, SkeletonRows, StatusBadge } from '@/components/feedback/Feedback'
-import { Input, Select } from '@/components/forms/Fields'
+import { DatePicker, Select } from '@/components/forms/Fields'
 import { AppointmentFormDialog } from '@/features/appointments/AppointmentForm'
 import { AppointmentDrawer } from '@/features/appointments/AppointmentDrawer'
 import { useAppointments, useStaffLookup } from '@/services/queries'
@@ -65,11 +65,9 @@ export default function CalendarPage() {
         <IconButton icon="chevronLeft" label="Previous day" variant="secondary" onClick={() => setDate(addDays(date, -1))} />
         <Button variant="secondary" onClick={() => setDate(todayPkt())} disabled={date === todayPkt()}>Today</Button>
         <IconButton icon="chevronRight" label="Next day" variant="secondary" onClick={() => setDate(addDays(date, 1))} />
-        <Input type="date" aria-label="Choose date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} className="w-auto" />
-        <Select aria-label="Filter by team member" value={staffId} onChange={(e) => setStaffId(e.target.value)} className="w-auto min-w-44">
-          <option value="">All team members</option>
-          {staff.data?.items.filter((s) => s.isActive).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </Select>
+        <div className="w-52"><DatePicker aria-label="Choose date" value={date} onChange={(v) => v && setDate(v)} /></div>
+        <div className="w-52"><Select aria-label="Filter by team member" value={staffId} onValueChange={setStaffId}
+          options={[{ value: '', label: 'All team members' }, ...(staff.data?.items.filter((s) => s.isActive) ?? []).map((s) => ({ value: s.id, label: s.name }))]} /></div>
       </div>
 
       {isPending ? <SkeletonRows rows={5} /> : error ? <ErrorState error={error} onRetry={() => void refetch()} /> : !wide ? (

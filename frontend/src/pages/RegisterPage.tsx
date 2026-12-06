@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link, useNavigate } from 'react-router-dom'
-import { AuthShell } from '@/features/auth/AuthShell'
+import { AuthCard } from '@/features/auth/AuthShell'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { FormField, Input, PasswordInput } from '@/components/forms/Fields'
 import { Button } from '@/components/ui/Button'
@@ -39,7 +39,7 @@ export default function RegisterPage() {
   })
 
   return (
-    <AuthShell title="Create your workspace" subtitle="Set up your business and start recovering cancelled slots." footer={<>Already have an account? <Link to="/login" className="font-semibold text-action underline underline-offset-4">Sign in</Link></>}>
+    <AuthCard title="Create your workspace" subtitle="Set up your business and start recovering cancelled slots." footer={<>Already have an account? <Link to="/login" className="font-semibold text-action underline underline-offset-4">Sign in</Link></>}>
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         <InlineError error={formError} />
         <FormField label="Business name" error={errors.businessName?.message} required>
@@ -63,6 +63,6 @@ export default function RegisterPage() {
         </ul>
         <Button type="submit" size="lg" loading={isSubmitting}>Create account</Button>
       </form>
-    </AuthShell>
+    </AuthCard>
   )
 }

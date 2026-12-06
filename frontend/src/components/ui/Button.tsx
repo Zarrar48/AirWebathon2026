@@ -7,13 +7,13 @@ type Size = 'md' | 'sm' | 'lg'
 
 const variants: Record<Variant, string> = {
   primary: 'bg-action text-surface hover:bg-action-hover active:translate-y-px',
-  secondary: 'bg-surface text-ink border border-line-strong hover:bg-blush active:translate-y-px',
-  ghost: 'bg-transparent text-ink hover:bg-blush',
+  secondary: 'bg-surface text-ink border border-line-strong hover:border-ink hover:bg-blush active:translate-y-px',
+  ghost: 'bg-transparent text-ink hover:bg-accent',
   danger: 'bg-danger text-surface hover:brightness-90 active:translate-y-px',
 }
 const sizes: Record<Size, string> = {
-  sm: 'min-h-9 px-3 text-sm',
-  md: 'min-h-11 px-4 text-[0.95rem]',
+  sm: 'min-h-8 px-3 text-sm',
+  md: 'min-h-10 px-4 text-[0.95rem]',
   lg: 'min-h-12 px-6 text-base',
 }
 
@@ -43,7 +43,7 @@ export function IconButton({ icon, label, variant = 'ghost', className, ...rest 
   return (
     <button
       type="button" aria-label={label} title={label}
-      className={cn('inline-flex size-11 items-center justify-center rounded-md transition-colors duration-150', variant === 'ghost' ? 'hover:bg-blush' : 'border border-line-strong bg-surface hover:bg-blush', className)}
+      className={cn('inline-flex size-10 items-center justify-center rounded-md transition-colors duration-150', variant === 'ghost' ? 'hover:bg-accent' : 'border border-line-strong bg-surface hover:border-ink hover:bg-blush', className)}
       {...rest}
     >
       <Icon name={icon} />

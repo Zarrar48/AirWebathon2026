@@ -8,7 +8,7 @@ import { DataTable, Pagination, type Column } from '@/components/ui/DataTable'
 import { Icon } from '@/components/ui/Icon'
 import { EmptyState, ErrorState, InlineError, messageOf, SkeletonRows, StatusBadge } from '@/components/feedback/Feedback'
 import { useToast } from '@/components/feedback/Toast'
-import { Checkbox, FormField, Input, Select, SearchInput } from '@/components/forms/Fields'
+import { Checkbox, FormField, RhfDate, RhfSelect, RhfTime, Select, SearchInput } from '@/components/forms/Fields'
 import { useCustomerLookup, useSaveWaitlist, useServiceLookup, useStaffLookup, useWaitlist, useWithdrawWaitlist } from '@/services/queries'
 import { waitlistSchema, type WaitlistForm } from '@/schemas/waitlist'
 import { applyServerErrors } from '@/utils/forms'
@@ -24,7 +24,7 @@ function WaitlistDialog({ entry, open, onOpenChange }: { entry: WaitlistEntry | 
   const staff = useStaffLookup()
   const [formError, setFormError] = useState<unknown>(null)
   const tomorrow = addDays(todayPkt(), 1)
-  const { register, handleSubmit, setError, formState: { errors } } = useForm<WaitlistForm>({
+  const { register, control, handleSubmit, setError, formState: { errors } } = useForm<WaitlistForm>({
     resolver: zodResolver(waitlistSchema),
     defaultValues: entry ? {
       customerId: entry.customerId, serviceId: entry.serviceId, preferredStaffId: entry.preferredStaffId ?? '',
@@ -49,22 +49,22 @@ function WaitlistDialog({ entry, open, onOpenChange }: { entry: WaitlistEntry | 
       footer={<><Button variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" form="waitlist-form" data-testid="waitlist-create" loading={save.isPending}>{entry ? 'Save changes' : 'Add to waitlist'}</Button></>}>
       <form id="waitlist-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
         <InlineError error={formError} />
-        <FormField label="Customer" error={errors.customerId?.message} required>{(p) => <Select {...p} {...register('customerId')}><option value="">Select a customer</option>{customers.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}</FormField>
+        <FormField label="Customer" error={errors.customerId?.message} required>{(p) => <RhfSelect {...p} control={control} name="customerId" placeholder="Select a customer" loading={customers.isPending} emptyText="No customers yet. Add one on the Customers page." options={(customers.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))} />}</FormField>
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormField label="Service" error={errors.serviceId?.message} required>{(p) => <Select {...p} {...register('serviceId')}><option value="">Select a service</option>{activeServices.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}</FormField>
-          <FormField label="Preferred team member" hint="Optional">{(p) => <Select {...p} {...register('preferredStaffId')}><option value="">Any team member</option>{staff.data?.items.filter((s) => s.isActive).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}</FormField>
+          <FormField label="Service" error={errors.serviceId?.message} required>{(p) => <RhfSelect {...p} control={control} name="serviceId" placeholder="Select a service" loading={services.isPending} emptyText="No active services. Add one on the Services page." options={activeServices.map((s) => ({ value: s.id, label: s.name }))} />}</FormField>
+          <FormField label="Preferred team member" hint="Optional">{(p) => <RhfSelect {...p} control={control} name="preferredStaffId" options={[{ value: '', label: 'Any team member' }, ...(staff.data?.items.filter((s) => s.isActive) ?? []).map((s) => ({ value: s.id, label: s.name }))]} />}</FormField>
         </div>
         <fieldset className="rounded-md border border-line p-3">
           <legend className="px-1 text-sm font-semibold">Available between</legend>
           <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="From date" error={errors.fromDate?.message}>{(p) => <Input type="date" {...p} {...register('fromDate')} />}</FormField>
-            <FormField label="From time" error={errors.fromTime?.message}>{(p) => <Input type="time" step={900} {...p} {...register('fromTime')} />}</FormField>
-            <FormField label="To date" error={errors.toDate?.message}>{(p) => <Input type="date" {...p} {...register('toDate')} />}</FormField>
-            <FormField label="To time" error={errors.toTime?.message}>{(p) => <Input type="time" step={900} {...p} {...register('toTime')} />}</FormField>
+            <FormField label="From date" error={errors.fromDate?.message}>{(p) => <RhfDate {...p} control={control} name="fromDate" min={todayPkt()} />}</FormField>
+            <FormField label="From time" error={errors.fromTime?.message}>{(p) => <RhfTime {...p} control={control} name="fromTime" min="06:00" max="22:00" />}</FormField>
+            <FormField label="To date" error={errors.toDate?.message}>{(p) => <RhfDate {...p} control={control} name="toDate" min={todayPkt()} />}</FormField>
+            <FormField label="To time" error={errors.toTime?.message}>{(p) => <RhfTime {...p} control={control} name="toTime" min="06:00" max="22:00" />}</FormField>
           </div>
           <p className="mt-2 text-sm text-muted">A cancelled slot is only offered if it fits entirely inside this window.</p>
         </fieldset>
-        <FormField label="Priority">{(p) => <Select {...p} {...register('priority')}><option value="normal">Normal</option><option value="high">High</option></Select>}</FormField>
+        <FormField label="Priority">{(p) => <RhfSelect {...p} control={control} name="priority" options={[{ value: 'normal', label: 'Normal' }, { value: 'high', label: 'High priority' }]} />}</FormField>
         <Checkbox label="Customer agreed to be contacted about cancelled slots" description="Without consent this customer will never be offered a slot." {...register('consentToContact')} />
       </form>
     </Dialog>
@@ -118,8 +118,8 @@ export default function WaitlistPage() {
       <PageHeader title="Waitlist" description="Customers who want an earlier slot. When a cancellation fits, the best match is offered first." actions={<Button icon="plus" onClick={() => { setEditing(null); setOpen(true) }}>Add to waitlist</Button>} />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="col-span-2 flex items-end sm:col-span-1"><SearchInput value={q} onChange={(v) => { setQ(v); reset() }} label="Search waitlist" placeholder="Search customer" /></div>
-        <FormField label="Status">{(p) => <Select {...p} value={status} onChange={(e) => { setStatus(e.target.value as WaitlistStatus | ''); reset() }}><option value="">All statuses</option><option value="waiting">Waiting</option><option value="booked">Booked</option><option value="withdrawn">Withdrawn</option></Select>}</FormField>
-        <FormField label="Service">{(p) => <Select {...p} value={serviceId} onChange={(e) => { setServiceId(e.target.value); reset() }}><option value="">All services</option>{services.data?.items.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}</FormField>
+        <FormField label="Status">{(p) => <Select {...p} value={status} onValueChange={(v) => { setStatus(v as WaitlistStatus | ''); reset() }} options={[{ value: '', label: 'All statuses' }, { value: 'waiting', label: 'Waiting' }, { value: 'booked', label: 'Booked' }, { value: 'withdrawn', label: 'Withdrawn' }]} />}</FormField>
+        <FormField label="Service">{(p) => <Select {...p} value={serviceId} onValueChange={(v) => { setServiceId(v); reset() }} options={[{ value: '', label: 'All services' }, ...(services.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))]} />}</FormField>
       </div>
       {isPending ? <SkeletonRows /> : error ? <ErrorState error={error} onRetry={() => void refetch()} /> : data.items.length === 0 ? (
         <EmptyState icon="clock" title={filtered ? 'No waitlist entries match these filters' : 'Your waitlist is empty'} description={filtered ? 'Try clearing a filter.' : 'Add customers who would take an earlier slot. Only customers who agreed to be contacted are ever matched.'}

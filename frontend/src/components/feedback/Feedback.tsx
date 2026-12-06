@@ -11,15 +11,15 @@ export function Skeleton({ className }: { className?: string }) {
 export function SkeletonRows({ rows = 4 }: { rows?: number }) {
   return (
     <div role="status" aria-label="Loading" className="flex flex-col gap-3">
-      {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-14 w-full" />)}
+      {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className="h-12 w-full" />)}
     </div>
   )
 }
 
 export function EmptyState({ icon = 'calendar', title, description, action }: { icon?: IconName; title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-line-strong bg-surface px-6 py-12 text-center">
-      <span className="flex size-12 items-center justify-center rounded-full bg-accent text-ink"><Icon name={icon} size={22} /></span>
+    <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-line-strong bg-surface px-6 py-10 text-center">
+      <span className="flex size-11 items-center justify-center rounded-md bg-accent text-ink"><Icon name={icon} size={22} /></span>
       <h3 className="display text-lg font-semibold">{title}</h3>
       {description ? <p className="max-w-md text-sm text-muted">{description}</p> : null}
       {action}
@@ -38,7 +38,7 @@ export function messageOf(error: unknown): string {
 
 export function ErrorState({ error, onRetry, title = 'We could not load this' }: { error: unknown; onRetry?: () => void; title?: string }) {
   return (
-    <div role="alert" className="flex flex-col items-start gap-3 rounded-lg border border-danger/40 bg-danger-soft px-5 py-4 text-danger">
+    <div role="alert" className="flex flex-col items-start gap-3 rounded-md border border-danger/40 bg-danger-soft px-5 py-4 text-danger">
       <p className="flex items-center gap-2 font-semibold"><Icon name="alert" size={18} />{title}</p>
       <p className="text-sm text-ink">{messageOf(error)}</p>
       {onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}>Try again</Button> : null}
@@ -75,7 +75,7 @@ const statusMap: Record<string, { label: string; tone: Tone }> = {
 export function StatusBadge({ status }: { status: string }) {
   const s = statusMap[status] ?? { label: status, tone: 'neutral' as Tone }
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap', toneClass[s.tone])}>
+    <span className={cn('inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-semibold whitespace-nowrap', toneClass[s.tone])}>
       <Icon name={toneIcon[s.tone]} size={12} strokeWidth={2.5} />{s.label}
     </span>
   )

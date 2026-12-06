@@ -14,8 +14,14 @@ const guestOnly = (load: () => Promise<{ default: React.ComponentType }>): Pick<
 
 export const router = createBrowserRouter([
   { path: '/', ...page(() => import('@/pages/LandingPage')) },
-  { path: '/login', ...guestOnly(() => import('@/pages/LoginPage')) },
-  { path: '/register', ...guestOnly(() => import('@/pages/RegisterPage')) },
+  {
+    // Pathless layout keeps the animated brand panel mounted while login and register swap
+    ...page(() => import('@/features/auth/AuthShell')),
+    children: [
+      { path: '/login', ...guestOnly(() => import('@/pages/LoginPage')) },
+      { path: '/register', ...guestOnly(() => import('@/pages/RegisterPage')) },
+    ],
+  },
   { path: '/offer/:token', ...page(() => import('@/features/public-offer/OfferPage')) },
   {
     path: '/app',

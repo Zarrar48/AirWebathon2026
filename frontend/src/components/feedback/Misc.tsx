@@ -3,7 +3,7 @@ import { cn } from '@/utils/cn'
 
 export function ActiveBadge({ active }: { active: boolean }) {
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold', active ? 'bg-success-soft text-success' : 'bg-blush text-ink')}>
+    <span className={cn('inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-semibold', active ? 'bg-success-soft text-success' : 'bg-blush text-ink')}>
       <Icon name={active ? 'check' : 'info'} size={12} strokeWidth={2.5} />{active ? 'Active' : 'Archived'}
     </span>
   )

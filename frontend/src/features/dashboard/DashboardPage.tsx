@@ -4,7 +4,7 @@ import { Button, buttonClasses } from '@/components/ui/Button'
 import { Card, MetricCard, PageHeader } from '@/components/ui/Cards'
 import { Icon } from '@/components/ui/Icon'
 import { ErrorState } from '@/components/feedback/Feedback'
-import { FormField, Input } from '@/components/forms/Fields'
+import { DatePicker, FormField } from '@/components/forms/Fields'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useDashboard } from '@/services/queries'
 import { addDays, formatMoney, pktRange, pktShortDay, pktTime, plural, todayPkt, weekStart } from '@/utils/format'
@@ -35,7 +35,7 @@ function FunnelRow({ label, count, max, tone }: { label: string; count: number; 
   return (
     <li className="grid grid-cols-[8.5rem_1fr_2rem] items-center gap-3 text-sm sm:grid-cols-[11rem_1fr_2.5rem]">
       <span className="text-muted">{label}</span>
-      <span aria-hidden="true" className="h-3 rounded-full bg-blush"><span className={cn('block h-3 rounded-full transition-[width] duration-300', tone)} style={{ width: `${max ? Math.max(count ? 4 : 0, (count / max) * 100) : 0}%` }} /></span>
+      <span aria-hidden="true" className="h-3 rounded-sm bg-blush"><span className={cn('block h-3 rounded-sm transition-[width] duration-300', tone)} style={{ width: `${max ? Math.max(count ? 4 : 0, (count / max) * 100) : 0}%` }} /></span>
       <span className="tnum text-right font-semibold">{count}</span>
     </li>
   )
@@ -69,8 +69,8 @@ export default function DashboardPage() {
         </div>
         {preset === 'custom' ? (
           <div className="flex flex-wrap items-start gap-3">
-            <FormField label="From">{(p) => <Input type="date" {...p} value={from} onChange={(e) => setFrom(e.target.value)} />}</FormField>
-            <FormField label="To" error={customError ?? undefined}>{(p) => <Input type="date" {...p} value={to} min={from} onChange={(e) => setTo(e.target.value)} />}</FormField>
+            <FormField label="From">{(p) => <DatePicker {...p} value={from} onChange={setFrom} />}</FormField>
+            <FormField label="To" error={customError ?? undefined}>{(p) => <DatePicker {...p} value={to} min={from} onChange={setTo} />}</FormField>
           </div>
         ) : null}
       </div>

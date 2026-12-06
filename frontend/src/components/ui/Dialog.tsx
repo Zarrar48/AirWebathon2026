@@ -17,7 +17,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
         <RD.Overlay className="nf-overlay fixed inset-0 z-50 bg-ink/45" />
         <RD.Content
           aria-describedby={undefined}
-          className={cn('nf-dialog fixed left-1/2 top-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-line bg-surface shadow-lg', className)}
+          className={cn('nf-dialog fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg flex-col rounded-lg border border-line-strong bg-surface shadow-lg', className)}
         >
           <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
             <div className="min-w-0">

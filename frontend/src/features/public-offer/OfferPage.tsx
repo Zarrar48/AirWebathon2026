@@ -33,7 +33,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 function Message({ icon, title, body }: { icon: 'alert' | 'clock' | 'info' | 'check'; title: string; body: string }) {
   return (
     <div role="status" className="text-center">
-      <span className="mx-auto flex size-12 items-center justify-center rounded-full bg-blush"><Icon name={icon} size={24} /></span>
+      <span className="mx-auto flex size-12 items-center justify-center rounded-sm border border-line-strong bg-blush"><Icon name={icon} size={24} /></span>
       <h1 className="display mt-4 text-2xl font-semibold">{title}</h1>
       <p className="mt-2 text-muted">{body}</p>
     </div>

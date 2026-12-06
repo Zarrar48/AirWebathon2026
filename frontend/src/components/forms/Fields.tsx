@@ -1,11 +1,27 @@
-import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react'
+import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form'
 import { cn } from '@/utils/cn'
 import { Icon } from '@/components/ui/Icon'
+import { controlClasses as control, Select, type SelectOption } from './Select'
+import { DatePicker } from './DatePicker'
+import { TimePicker } from './TimePicker'
 
-const control =
-  'w-full min-h-11 rounded-md border border-line-strong bg-surface px-3 text-ink placeholder:text-muted ' +
-  'transition-[border-color,box-shadow] duration-150 disabled:bg-blush disabled:text-muted ' +
-  'aria-[invalid=true]:border-danger aria-[invalid=true]:border-2'
+export { Select, DatePicker, TimePicker }
+export type { SelectOption }
+
+// React Hook Form adapters: the custom controls are controlled, so they register through Controller
+type A11y = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }
+interface RhfBase<T extends FieldValues> { control: Control<T>; name: FieldPath<T> }
+
+export function RhfSelect<T extends FieldValues>({ control: c, name, options, placeholder, emptyText, loading, ...a11y }: RhfBase<T> & A11y & { options: SelectOption[]; placeholder?: string; emptyText?: string; loading?: boolean }) {
+  return <Controller control={c} name={name} render={({ field }) => <Select {...a11y} name={field.name} value={(field.value as string | undefined) ?? ''} onValueChange={field.onChange} onBlur={field.onBlur} options={options} placeholder={placeholder} emptyText={emptyText} loading={loading} />} />
+}
+export function RhfDate<T extends FieldValues>({ control: c, name, min, max, ...a11y }: RhfBase<T> & A11y & { min?: string; max?: string }) {
+  return <Controller control={c} name={name} render={({ field }) => <DatePicker {...a11y} value={(field.value as string | undefined) ?? ''} onChange={field.onChange} onBlur={field.onBlur} min={min} max={max} />} />
+}
+export function RhfTime<T extends FieldValues>({ control: c, name, min, max, ...a11y }: RhfBase<T> & A11y & { min?: string; max?: string }) {
+  return <Controller control={c} name={name} render={({ field }) => <TimePicker {...a11y} value={(field.value as string | undefined) ?? ''} onChange={field.onChange} onBlur={field.onBlur} min={min} max={max} />} />
+}
 
 interface FieldChildProps { id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }
 
@@ -54,20 +70,15 @@ export function Textarea({ className, ref, ...rest }: TextareaHTMLAttributes<HTM
   return <textarea ref={ref} rows={3} className={cn(control, 'py-2.5 min-h-24 resize-y', className)} {...rest} />
 }
 
-export function Select({ className, children, ref, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { ref?: Ref<HTMLSelectElement> }) {
-  return (
-    <div className="relative">
-      <select ref={ref} className={cn(control, 'appearance-none pr-10', className)} {...rest}>{children}</select>
-      <Icon name="chevronDown" size={18} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
-    </div>
-  )
-}
-
+// Custom checkbox: native input stays for forms and assistive tech, the box is drawn around it
 export function Checkbox({ label, description, className, ref, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & { label: ReactNode; description?: string; ref?: Ref<HTMLInputElement> }) {
   const id = useId()
   return (
     <div className={cn('flex items-start gap-3', className)}>
-      <input id={id} ref={ref} type="checkbox" className="mt-0.5 size-5 shrink-0 accent-action" aria-describedby={description ? `${id}-d` : undefined} {...rest} />
+      <span className="relative mt-0.5 flex size-[1.15rem] shrink-0">
+        <input id={id} ref={ref} type="checkbox" className="peer absolute inset-0 m-0 size-full cursor-pointer appearance-none rounded-sm border border-line-strong bg-surface transition-colors checked:border-action checked:bg-action hover:border-ink" aria-describedby={description ? `${id}-d` : undefined} {...rest} />
+        <Icon name="check" size={13} strokeWidth={3} className="pointer-events-none absolute inset-0 m-auto text-surface opacity-0 transition-opacity duration-150 peer-checked:opacity-100" />
+      </span>
       <label htmlFor={id} className="cursor-pointer text-[0.95rem] leading-snug text-ink">
         <span className="font-semibold">{label}</span>
         {description ? <span id={`${id}-d`} className="mt-0.5 block text-sm text-muted">{description}</span> : null}

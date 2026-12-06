@@ -1,4 +1,28 @@
 /* NafaFlow design tokens: single source of truth for palette, type, spacing, motion */
+
+/* Self-hosted type (latin subset): no third-party requests, safe on public offer pages */
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('../assets/fonts/source-serif-4-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: italic;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url('../assets/fonts/source-serif-4-latin-wght-italic.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/instrument-sans-latin-wght-normal.woff2') format('woff2');
+}
+
 :root {
   /* Official brand palette: Porcelain, Pale Pink, Deep Plum */
   --nf-porcelain: #faf8f7;
@@ -11,7 +35,7 @@
   --nf-ink: #412d3a;
   --nf-action: #412d3a;
   --nf-action-hover: #31222c;
-  --nf-muted: #6b5a64;
+  --nf-muted: #66545e;
   --nf-border: #e6ced5;
   --nf-border-strong: #8b7e86;
   --nf-surface: #ffffff;
@@ -24,19 +48,19 @@
   --nf-warning: #805015;
   --nf-warning-soft: #f8edd8;
 
-  /* Type */
-  --nf-font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
-  --nf-font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Type: classic serif for display, humanist sans for UI */
+  --nf-font-display: 'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --nf-font-sans: 'Instrument Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
 
-  /* Radius */
-  --nf-radius-sm: 8px;
-  --nf-radius-md: 12px;
-  --nf-radius-lg: 18px;
+  /* Radius: deliberately small and square for a classic, professional feel */
+  --nf-radius-sm: 2px;
+  --nf-radius-md: 4px;
+  --nf-radius-lg: 4px;
 
   /* Shadow */
-  --nf-shadow-sm: 0 1px 2px rgb(65 45 58 / 0.06);
-  --nf-shadow-md: 0 6px 18px -6px rgb(65 45 58 / 0.16), 0 1px 2px rgb(65 45 58 / 0.06);
-  --nf-shadow-lg: 0 24px 48px -16px rgb(65 45 58 / 0.28);
+  --nf-shadow-sm: 0 1px 0 rgb(65 45 58 / 0.05);
+  --nf-shadow-md: 0 8px 20px -8px rgb(65 45 58 / 0.22), 0 1px 2px rgb(65 45 58 / 0.08);
+  --nf-shadow-lg: 0 24px 48px -16px rgb(65 45 58 / 0.3);
 
   /* Focus */
   --nf-focus: 2px solid var(--nf-ink);
@@ -48,9 +72,11 @@
   --nf-dur-3: 240ms;
   --nf-dur-4: 320ms;
   --nf-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --nf-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* Layout */
   --nf-max: 1280px;
+  --nf-max-app: 1440px;
   --nf-safe-bottom: env(safe-area-inset-bottom, 0px);
   --nf-safe-top: env(safe-area-inset-top, 0px);
 }

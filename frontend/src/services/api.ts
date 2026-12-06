@@ -18,6 +18,8 @@ export const authApi = {
 export const businessApi = {
   get: () => http.get<Business>('/business'),
   update: (name: string) => http.put<Business>('/business', { name }),
+  uploadLogo: (file: File) => { const body = new FormData(); body.append('file', file); return http.put<Business>('/business/logo', body) },
+  removeLogo: () => http.delete('/business/logo'),
 }
 
 export const servicesApi = {

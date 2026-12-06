@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { InlineError } from '@/components/feedback/Feedback'
 import { useToast } from '@/components/feedback/Toast'
-import { FormField, Input, Select, Textarea } from '@/components/forms/Fields'
+import { FormField, RhfDate, RhfSelect, RhfTime, Textarea } from '@/components/forms/Fields'
 import { useCreateAppointment, useCustomerLookup, useServiceLookup, useStaffLookup } from '@/services/queries'
 import { ApiError } from '@/services/http'
 import { appointmentSchema, WORK_END, WORK_START, type AppointmentForm } from '@/schemas/appointments'
@@ -62,19 +62,19 @@ export function AppointmentFormDialog({ open, onOpenChange, defaultDate, default
         <form id="appointment-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
           <InlineError error={formError} />
           <FormField label="Customer" error={errors.customerId?.message} required>
-            {(p) => <Select {...p} {...register('customerId')}><option value="">Select a customer</option>{customers.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}
+            {(p) => <RhfSelect {...p} control={control} name="customerId" placeholder="Select a customer" loading={customers.isPending} emptyText="No customers yet. Add one on the Customers page." options={(customers.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))} />}
           </FormField>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField label="Service" error={errors.serviceId?.message} required>
-              {(p) => <Select {...p} {...register('serviceId')}><option value="">Select a service</option>{activeServices.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.durationMinutes} min)</option>)}</Select>}
+              {(p) => <RhfSelect {...p} control={control} name="serviceId" placeholder="Select a service" loading={services.isPending} emptyText="No active services. Add one on the Services page." options={activeServices.map((s) => ({ value: s.id, label: s.name, hint: `${s.durationMinutes} min` }))} />}
             </FormField>
             <FormField label="Team member" error={errors.staffId?.message} required>
-              {(p) => <Select {...p} {...register('staffId')}><option value="">Select team member</option>{activeStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}
+              {(p) => <RhfSelect {...p} control={control} name="staffId" placeholder="Select team member" loading={staff.isPending} emptyText="No active team members. Add one on the Staff page." options={activeStaff.map((s) => ({ value: s.id, label: s.name }))} />}
             </FormField>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField label="Date" error={errors.date?.message} required>{(p) => <Input type="date" min={todayPkt()} {...p} {...register('date')} />}</FormField>
-            <FormField label="Start time" error={errors.time?.message} required>{(p) => <Input type="time" step={900} min={WORK_START} max={WORK_END} {...p} {...register('time')} />}</FormField>
+            <FormField label="Date" error={errors.date?.message} required>{(p) => <RhfDate {...p} control={control} name="date" min={todayPkt()} />}</FormField>
+            <FormField label="Start time" error={errors.time?.message} required>{(p) => <RhfTime {...p} control={control} name="time" min={WORK_START} max="20:45" />}</FormField>
           </div>
           {service ? (
             <p className="rounded-md bg-blush px-3 py-2 text-sm" aria-live="polite">

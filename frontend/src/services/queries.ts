@@ -3,7 +3,7 @@ import {
   appointmentsApi, businessApi, customersApi, dashboardApi, recoveryApi, servicesApi, staffApi, waitlistApi,
   type AppointmentFilters, type RecoveryFilters, type WaitlistFilters,
 } from './api'
-import type { CustomerIn, ServiceIn, StaffIn, WaitlistIn, AppointmentIn } from '@/types/api'
+import type { Business, CustomerIn, ServiceIn, StaffIn, WaitlistIn, AppointmentIn } from '@/types/api'
 import { useAuth } from '@/features/auth/AuthProvider'
 
 // Query keys are grouped by feature so a mutation can invalidate whole families
@@ -55,6 +55,16 @@ export function useSaveCustomer() {
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.customers }),
   })
 }
+export function useBusinessLogo() {
+  const qc = useQueryClient()
+  const { session } = useAuth()
+  const apply = (business: Business) => { if (session) qc.setQueryData(['session'], { ...session, business }) }
+  return {
+    upload: useMutation({ mutationFn: (file: File) => businessApi.uploadLogo(file), onSuccess: apply }),
+    remove: useMutation({ mutationFn: () => businessApi.removeLogo(), onSuccess: () => { if (session) qc.setQueryData(['session'], { ...session, business: { ...session.business, logoVersion: null } }) } }),
+  }
+}
+
 export function useUpdateBusiness() {
   const qc = useQueryClient()
   const { session } = useAuth()

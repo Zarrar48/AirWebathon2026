@@ -64,7 +64,9 @@ async function parseProblem(res: Response): Promise<ProblemDetails> {
 export async function request<T>(method: string, path: string, opts: Options = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json, application/problem+json' }
   if (!SAFE.has(method)) headers['X-CSRF-TOKEN'] = await fetchCsrf(opts.signal)
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  // FormData sets its own multipart boundary header
+  const isForm = typeof FormData !== 'undefined' && opts.body instanceof FormData
+  if (opts.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
 
   let res: Response
   try {
@@ -72,7 +74,7 @@ export async function request<T>(method: string, path: string, opts: Options = {
       method,
       credentials: 'include',
       headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: opts.body === undefined ? undefined : isForm ? (opts.body as FormData) : JSON.stringify(opts.body),
       signal: opts.signal,
     })
   } catch (err) {
@@ -101,4 +103,5 @@ export const http = {
   post: <T>(path: string, body: unknown = {}, extra?: Pick<Options, 'skipUnauthorizedHandler'>) =>
     request<T>('POST', path, { body, ...extra }),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, { body }),
+  delete: <T = void>(path: string) => request<T>('DELETE', path),
 }

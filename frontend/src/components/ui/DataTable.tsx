@@ -24,7 +24,7 @@ export function DataTable<T>({ columns, rows, rowKey, caption }: Props<T>) {
     return (
       <ul aria-label={caption} className="flex flex-col gap-3">
         {rows.map((row) => (
-          <li key={rowKey(row)} className="rounded-lg border border-line bg-surface p-4 shadow-sm">
+          <li key={rowKey(row)} className="rounded-md border border-line bg-surface p-3.5 shadow-sm">
             {primary ? <div className="mb-2 font-semibold text-ink">{primary.cell(row)}</div> : null}
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               {rest.map((c) => (
@@ -41,18 +41,18 @@ export function DataTable<T>({ columns, rows, rowKey, caption }: Props<T>) {
     )
   }
   return (
-    <div className="scroll-x rounded-lg border border-line bg-surface shadow-sm" role="region" aria-label={caption} tabIndex={0}>
+    <div className="scroll-x rounded-md border border-line bg-surface shadow-sm" role="region" aria-label={caption} tabIndex={0}>
       <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
-          <tr className="border-b border-line bg-blush text-xs uppercase tracking-wider text-muted">
-            {columns.map((c) => <th key={c.key} scope="col" className={cn('px-4 py-3 font-semibold', c.className)}>{c.header}</th>)}
+          <tr className="border-b border-line-strong bg-blush text-[0.7rem] uppercase tracking-[0.12em] text-muted">
+            {columns.map((c) => <th key={c.key} scope="col" className={cn('px-3.5 py-2.5 font-semibold', c.className)}>{c.header}</th>)}
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-b border-line last:border-0 hover:bg-porcelain">
-              {columns.map((c) => <td key={c.key} className={cn('px-4 py-3 align-middle', c.className)}>{c.cell(row)}</td>)}
+            <tr key={rowKey(row)} className="border-b border-line transition-colors last:border-0 hover:bg-blush/70">
+              {columns.map((c) => <td key={c.key} className={cn('px-3.5 py-2.5 align-middle', c.className)}>{c.cell(row)}</td>)}
             </tr>
           ))}
         </tbody>

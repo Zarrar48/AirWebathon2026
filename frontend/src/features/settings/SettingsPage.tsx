@@ -12,6 +12,7 @@ import { useUpdateBusiness } from '@/services/queries'
 import { businessSchema, type BusinessForm } from '@/schemas/catalog'
 import { applyServerErrors } from '@/utils/forms'
 import { usePwa } from '@/hooks/pwa'
+import { LogoCard } from './LogoCard'
 import { useDocumentTitle } from '@/hooks'
 
 export default function SettingsPage() {
@@ -47,6 +48,7 @@ export default function SettingsPage() {
             {isOwner ? <div><Button type="submit" loading={update.isPending} disabled={!isDirty}>Save changes</Button></div> : null}
           </form>
         </Card>
+        {session.business.logoVersion !== undefined ? <LogoCard business={session.business} isOwner={isOwner} /> : null}
         <Card>
           <h2 className="display text-xl font-semibold">Your account</h2>
           <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">

@@ -6,7 +6,8 @@ export type Priority = 'normal' | 'high'
 export type CaseStatus = 'open' | 'offered' | 'recovered' | 'expired' | 'closed'
 export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'revoked'
 
-export interface Business { id: string; name: string; timeZone: string; currency: 'PKR' }
+// logoVersion is present only when the server supports business logos (null = none uploaded)
+export interface Business { id: string; name: string; timeZone: string; currency: 'PKR'; logoVersion?: string | null }
 export interface SessionUser { id: string; name: string; email: string; role: Role }
 export interface Session { user: SessionUser; business: Business }
 export interface RegisterIn { businessName: string; name: string; email: string; password: string }

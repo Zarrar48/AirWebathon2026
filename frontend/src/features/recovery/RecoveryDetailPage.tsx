@@ -59,9 +59,9 @@ function CandidateRow({ c, top, onOffer, busy }: { c: Candidate; top: boolean; o
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-2 font-semibold">{c.customerName}{top ? <span className="rounded-full bg-accent px-2 py-0.5 text-xs font-semibold">Top match</span> : null}</p>
+        <p className="flex flex-wrap items-center gap-2 font-semibold">{c.customerName}{top ? <span className="rounded-sm bg-accent px-2 py-0.5 text-xs font-semibold">Top match</span> : null}</p>
         <ul aria-label={`Why ${c.customerName} matches`} className="mt-2 flex flex-wrap gap-1.5">
-          {c.reasons.map((r) => <li key={r} className="rounded-full bg-blush px-2.5 py-0.5 text-xs font-medium">{r}</li>)}
+          {c.reasons.map((r) => <li key={r} className="rounded-sm bg-blush px-2.5 py-0.5 text-xs font-medium">{r}</li>)}
         </ul>
       </div>
       <div className="flex shrink-0 items-center gap-4">

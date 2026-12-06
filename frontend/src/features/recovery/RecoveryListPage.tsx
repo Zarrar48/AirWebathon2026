@@ -39,7 +39,7 @@ export default function RecoveryListPage() {
       <div role="group" aria-label="Filter cases by status" className="mb-4 flex flex-wrap gap-1.5">
         {tabs.map((t) => (
           <button key={t.label} type="button" aria-pressed={status === t.id} onClick={() => select(t.id)}
-            className={cn('min-h-10 rounded-full border px-4 text-sm font-semibold transition-colors', status === t.id ? 'border-action bg-action text-surface' : 'border-line-strong bg-surface hover:bg-blush')}>{t.label}</button>
+            className={cn('min-h-10 rounded-sm border px-4 text-sm font-semibold transition-colors', status === t.id ? 'border-action bg-action text-surface' : 'border-line-strong bg-surface hover:bg-blush')}>{t.label}</button>
         ))}
       </div>
       {isPending ? <SkeletonRows /> : error ? <ErrorState error={error} onRetry={() => void refetch()} /> : data.items.length === 0 ? (
