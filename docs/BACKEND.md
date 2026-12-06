@@ -346,7 +346,7 @@ SVG, text bytes named `.png`, GIF, truncated WebP, empty body, empty and misname
 
 **Not built.** No pixel-dimension limit and no re-encoding (a 512 KB PNG can still declare very large dimensions; browsers cap decoding
 but a server-side image library would be the next step), no EXIF stripping, no malware scan, no crop/resize, no cache purge on other
-servers, and no live-update push when the logo changes (other open workspaces see it after a reload or the next `/auth/me`).
+servers. A logo change pushes the `catalog` live-update topic, so other open workspaces refresh the business (and its `logoVersion`) without a reload.
 
 ## Payment status (paid / not paid)
 

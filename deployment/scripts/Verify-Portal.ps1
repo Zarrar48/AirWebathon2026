@@ -116,7 +116,7 @@ $up = $c1.Send("GET", "/portal/appointments", $null, $false)
 $gotIds = (@($up.Json.items | ForEach-Object { $_.id } | Sort-Object)) -join ","; $wantIds = (@($a1.id, $a2.id) | Sort-Object) -join ","
 Check "upcoming lists exactly Alice's 2 future bookings (not Bob's, not the other business)" ($up.Status -eq 200 -and $up.Json.totalCount -eq 2 -and $gotIds -eq $wantIds)
 Check "upcoming sorted by start and cancellable" ($up.Json.items[0].startAtUtc -lt $up.Json.items[1].startAtUtc -and $up.Json.items[0].canCancel -eq $true)
-Check "appointment fields are limited to the customer's view" ((PropNames $up.Json.items[0]) -eq "businessName,canCancel,currency,endAtUtc,id,price,serviceName,staffFirstName,startAtUtc,status" -and $up.Json.items[0].staffFirstName -eq "Ayesha" -and $up.Json.items[0].price -eq 3000)
+Check "appointment fields are limited to the customer's view" ((PropNames $up.Json.items[0]) -eq "businessName,canCancel,currency,endAtUtc,id,paymentStatus,price,serviceName,staffFirstName,startAtUtc,status" -and $up.Json.items[0].staffFirstName -eq "Ayesha" -and $up.Json.items[0].price -eq 3000)
 Check "raw response carries no other customer, phone or notes" (-not ($up.Raw -match "Bob|Siddiqui|\+9230012300|customerName|notes|customerId"))
 $past = $c1.Send("GET", "/portal/appointments?scope=past", $null, $false)
 Check "past scope lists the earlier appointment, not cancellable" ($past.Json.totalCount -eq 1 -and $past.Json.items[0].id -eq $aPast.id -and $past.Json.items[0].canCancel -eq $false)

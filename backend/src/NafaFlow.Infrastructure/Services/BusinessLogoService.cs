@@ -10,7 +10,7 @@ namespace NafaFlow.Infrastructure.Services;
 // Business logo: stored as a blob in dbo.BusinessLogos (one row per business, so database backups include it).
 // Every query filters BusinessId from the validated principal, or from the offer token's owning business on the public read.
 // File contents are never logged.
-public sealed class BusinessLogoService(NafaFlowDbContext db, ICurrentUserAccessor current, TimeProvider clock, RecoveryEngine engine) : IBusinessLogoService
+public sealed class BusinessLogoService(NafaFlowDbContext db, ICurrentUserAccessor current, TimeProvider clock, RecoveryEngine engine, IRealtimeNotifier notifier) : IBusinessLogoService
 {
     public async Task<BusinessDto> PutAsync(byte[]? data, CancellationToken ct)
     {
@@ -47,6 +47,8 @@ public sealed class BusinessLogoService(NafaFlowDbContext db, ICurrentUserAccess
 
         var b = await db.Businesses.AsNoTracking().FirstOrDefaultAsync(x => x.Id == bid, ct)
             ?? throw new NotFoundException("Business not found.");
+        // Other open workspaces refresh the logo (the topic only says "catalog changed"); the push can never fail the request
+        await notifier.NotifyChangedAsync(bid, RealtimeTopics.CatalogCreated, CancellationToken.None);
         return b.ToDto(LogoVersion.Short(sha));
     }
 
@@ -55,7 +57,8 @@ public sealed class BusinessLogoService(NafaFlowDbContext db, ICurrentUserAccess
         var principal = current.Require();
         principal.RequireOwner();
         // Idempotent: deleting nothing is success
-        await db.BusinessLogos.Where(l => l.BusinessId == principal.BusinessId).ExecuteDeleteAsync(ct);
+        var removed = await db.BusinessLogos.Where(l => l.BusinessId == principal.BusinessId).ExecuteDeleteAsync(ct);
+        if (removed > 0) await notifier.NotifyChangedAsync(principal.BusinessId, RealtimeTopics.CatalogCreated, CancellationToken.None);
     }
 
     public async Task<LogoFile> GetAsync(CancellationToken ct)
