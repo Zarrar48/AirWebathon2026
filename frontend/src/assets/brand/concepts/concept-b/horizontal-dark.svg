@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 236 64" fill="none" role="img" aria-label="NafaFlow">
+  <path d="M14 52V12M14 12l26 40" stroke="#FDCEDF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M40 52V12h16M40 31h12" stroke="#F9F5F6" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="14" cy="56" r="0" fill="#F2BED1"/>
+  <circle cx="53" cy="49" r="4.5" fill="#F2BED1" stroke="#FDCEDF" stroke-width="2.4"/><text x="76" y="43" font-family="'Iowan Old Style','Palatino Linotype',Palatino,'Book Antiqua',Georgia,serif" font-size="34" font-weight="600" letter-spacing="-0.5" text-anchor="start"><tspan fill="#F9F5F6">Nafa</tspan><tspan fill="#FDCEDF">Flow</tspan></text></svg>

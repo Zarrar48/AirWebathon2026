@@ -1,0 +1,55 @@
+/* NafaFlow design tokens: single source of truth for palette, type, spacing, motion */
+:root {
+  /* Source palette (from brand image) */
+  --nf-porcelain: #f9f5f6;
+  --nf-blush: #f8e8ee;
+  --nf-accent: #fdcedf;
+  --nf-rose: #f2bed1;
+
+  /* Derived accessible colours (contrast verified, see docs/FRONTEND.md) */
+  --nf-ink: #482737;
+  --nf-action: #753d58;
+  --nf-action-hover: #5e2f46;
+  --nf-muted: #6b4e5c;
+  --nf-border: #ddc6d0;
+  --nf-border-strong: #8f6f7e;
+  --nf-surface: #ffffff;
+
+  /* Semantic */
+  --nf-success: #176747;
+  --nf-success-soft: #e4f2ea;
+  --nf-danger: #a52f43;
+  --nf-danger-soft: #fbe7eb;
+  --nf-warning: #805015;
+  --nf-warning-soft: #f8edd8;
+
+  /* Type */
+  --nf-font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  --nf-font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Radius */
+  --nf-radius-sm: 8px;
+  --nf-radius-md: 12px;
+  --nf-radius-lg: 18px;
+
+  /* Shadow */
+  --nf-shadow-sm: 0 1px 2px rgb(72 39 55 / 0.06);
+  --nf-shadow-md: 0 6px 18px -6px rgb(72 39 55 / 0.16), 0 1px 2px rgb(72 39 55 / 0.06);
+  --nf-shadow-lg: 0 24px 48px -16px rgb(72 39 55 / 0.28);
+
+  /* Focus */
+  --nf-focus: 2px solid var(--nf-ink);
+  --nf-focus-offset: 2px;
+
+  /* Motion */
+  --nf-dur-1: 120ms;
+  --nf-dur-2: 180ms;
+  --nf-dur-3: 240ms;
+  --nf-dur-4: 320ms;
+  --nf-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* Layout */
+  --nf-max: 1280px;
+  --nf-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --nf-safe-top: env(safe-area-inset-top, 0px);
+}

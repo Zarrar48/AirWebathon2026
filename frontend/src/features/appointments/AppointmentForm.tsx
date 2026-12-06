@@ -1,0 +1,89 @@
+import { useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Button } from '@/components/ui/Button'
+import { Dialog } from '@/components/ui/Dialog'
+import { InlineError } from '@/components/feedback/Feedback'
+import { useToast } from '@/components/feedback/Toast'
+import { FormField, Input, Select, Textarea } from '@/components/forms/Fields'
+import { useCreateAppointment, useCustomerLookup, useServiceLookup, useStaffLookup } from '@/services/queries'
+import { ApiError } from '@/services/http'
+import { appointmentSchema, WORK_END, WORK_START, type AppointmentForm } from '@/schemas/appointments'
+import { applyServerErrors } from '@/utils/forms'
+import { formatMoney, pktTime, pktToIso, todayPkt } from '@/utils/format'
+
+interface Props { open: boolean; onOpenChange: (o: boolean) => void; defaultDate?: string; defaultStaffId?: string }
+
+export function AppointmentFormDialog({ open, onOpenChange, defaultDate, defaultStaffId }: Props) {
+  const create = useCreateAppointment()
+  const toast = useToast()
+  const customers = useCustomerLookup()
+  const services = useServiceLookup()
+  const staff = useStaffLookup()
+  const [formError, setFormError] = useState<unknown>(null)
+  const { register, control, handleSubmit, setError, formState: { errors } } = useForm<AppointmentForm>({
+    resolver: zodResolver(appointmentSchema),
+    defaultValues: { customerId: '', serviceId: '', staffId: defaultStaffId ?? '', date: defaultDate ?? todayPkt(), time: '', notes: '' },
+  })
+  const [serviceId, date, time] = useWatch({ control, name: ['serviceId', 'date', 'time'] })
+  const service = services.data?.items.find((s) => s.id === serviceId)
+  const endLabel = service && date && time ? pktTime(new Date(new Date(pktToIso(date, time)).getTime() + service.durationMinutes * 60_000)) : null
+
+  const activeServices = services.data?.items.filter((s) => s.isActive) ?? []
+  const activeStaff = staff.data?.items.filter((s) => s.isActive) ?? []
+  const lookupsReady = customers.data && services.data && staff.data
+  const missing = lookupsReady && (customers.data.items.length === 0 || activeServices.length === 0 || activeStaff.length === 0)
+
+  const onSubmit = handleSubmit(async (v) => {
+    setFormError(null)
+    const svc = services.data?.items.find((s) => s.id === v.serviceId)
+    const startIso = pktToIso(v.date, v.time)
+    // Client-side hints; the server remains authoritative
+    if (new Date(startIso).getTime() <= Date.now()) return setError('time', { message: 'Choose a time in the future' })
+    const endHHMM = svc ? pktTime(new Date(new Date(startIso).getTime() + svc.durationMinutes * 60_000)) : WORK_END
+    if (v.time < WORK_START || endHHMM > WORK_END || endHHMM <= v.time) return setError('time', { message: 'Appointments run 09:00–21:00 PKT and must finish by 21:00' })
+    try {
+      await create.mutateAsync({ customerId: v.customerId, serviceId: v.serviceId, staffId: v.staffId, startAtUtc: startIso, notes: v.notes || undefined })
+      toast.success('Appointment booked.')
+      onOpenChange(false)
+    } catch (e) {
+      // Input is preserved on conflict so the user can pick another slot
+      if (e instanceof ApiError && e.fieldErrors.startAtUtc?.[0]) setError('time', { message: e.fieldErrors.startAtUtc[0] })
+      else if (!applyServerErrors(e, setError, ['customerId', 'serviceId', 'staffId', 'notes'])) setFormError(e)
+    }
+  })
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="New appointment" description="Times are in Pakistan Standard Time (PKT). Price comes from the service."
+      footer={<><Button variant="secondary" onClick={() => onOpenChange(false)}>Cancel</Button><Button type="submit" form="appointment-form" data-testid="appointment-create" loading={create.isPending} disabled={Boolean(missing)}>Book appointment</Button></>}>
+      {missing ? (
+        <p role="status" className="rounded-md bg-warning-soft px-3 py-2 text-sm text-warning">Add at least one customer, one active service and one active team member before booking.</p>
+      ) : (
+        <form id="appointment-form" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+          <InlineError error={formError} />
+          <FormField label="Customer" error={errors.customerId?.message} required>
+            {(p) => <Select {...p} {...register('customerId')}><option value="">Select a customer</option>{customers.data?.items.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}
+          </FormField>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="Service" error={errors.serviceId?.message} required>
+              {(p) => <Select {...p} {...register('serviceId')}><option value="">Select a service</option>{activeServices.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.durationMinutes} min)</option>)}</Select>}
+            </FormField>
+            <FormField label="Team member" error={errors.staffId?.message} required>
+              {(p) => <Select {...p} {...register('staffId')}><option value="">Select team member</option>{activeStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select>}
+            </FormField>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="Date" error={errors.date?.message} required>{(p) => <Input type="date" min={todayPkt()} {...p} {...register('date')} />}</FormField>
+            <FormField label="Start time" error={errors.time?.message} required>{(p) => <Input type="time" step={900} min={WORK_START} max={WORK_END} {...p} {...register('time')} />}</FormField>
+          </div>
+          {service ? (
+            <p className="rounded-md bg-blush px-3 py-2 text-sm" aria-live="polite">
+              {endLabel ? <>Ends at <strong>{endLabel}</strong> · </> : null}<strong className="tnum">{formatMoney(service.price)}</strong> <span className="text-muted">(set by the service)</span>
+            </p>
+          ) : null}
+          <FormField label="Notes" error={errors.notes?.message} hint="Optional, up to 500 characters">{(p) => <Textarea {...p} {...register('notes')} />}</FormField>
+        </form>
+      )}
+    </Dialog>
+  )
+}
