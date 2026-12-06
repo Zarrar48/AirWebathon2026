@@ -51,7 +51,7 @@ function ServiceDialog({ service, open, onOpenChange }: { service: Service | nul
 
 export default function ServicesPage() {
   useDocumentTitle('Services')
-  const { isOwner } = useAuth()
+  const { canManageCatalog } = useAuth()
   const toast = useToast()
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
@@ -77,7 +77,7 @@ export default function ServicesPage() {
     { key: 'duration', header: 'Duration', cell: (s) => `${s.durationMinutes} min` },
     { key: 'price', header: 'Price', className: 'tnum', cell: (s) => formatMoney(s.price) },
     { key: 'status', header: 'Status', cell: (s) => <ActiveBadge active={s.isActive} /> },
-    ...(isOwner ? [{
+    ...(canManageCatalog ? [{
       key: 'actions', header: 'Actions', actions: true, className: 'text-right',
       cell: (s: Service) => (
         <div className="flex justify-end gap-2">
@@ -93,12 +93,12 @@ export default function ServicesPage() {
   return (
     <>
       <PageHeader title="Services" description="What you sell. Archive a service instead of deleting it to keep your history intact."
-        actions={isOwner ? <Button icon="plus" onClick={() => { setEditing(null); setOpen(true) }}>New service</Button> : undefined} />
-      {!isOwner ? <ReadOnlyNote what="services" /> : null}
+        actions={canManageCatalog ? <Button icon="plus" onClick={() => { setEditing(null); setOpen(true) }}>New service</Button> : undefined} />
+      {!canManageCatalog ? <ReadOnlyNote what="services" who="an owner or manager" /> : null}
       <div className="mb-4 flex flex-wrap gap-3"><SearchInput value={q} onChange={(v) => { setQ(v); setPage(1) }} label="Search services" /></div>
       {isPending ? <SkeletonRows /> : error ? <ErrorState error={error} onRetry={() => void refetch()} /> : data.items.length === 0 ? (
-        <EmptyState icon="scissors" title={dq ? 'No services match that search' : 'No services yet'} description={dq ? undefined : isOwner ? 'Add a service with a duration and price. Then add staff, customers and book your first appointment.' : 'The owner has not added any services yet.'}
-          action={isOwner && !dq ? <Button icon="plus" onClick={() => { setEditing(null); setOpen(true) }}>New service</Button> : undefined} />
+        <EmptyState icon="scissors" title={dq ? 'No services match that search' : 'No services yet'} description={dq ? undefined : canManageCatalog ? 'Add a service with a duration and price. Then add staff, customers and book your first appointment.' : 'No services have been added yet. Ask an owner or manager.'}
+          action={canManageCatalog && !dq ? <Button icon="plus" onClick={() => { setEditing(null); setOpen(true) }}>New service</Button> : undefined} />
       ) : (
         <>
           <DataTable caption="Services" columns={columns} rows={data.items} rowKey={(s) => s.id} />

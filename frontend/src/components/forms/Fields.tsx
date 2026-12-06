@@ -13,8 +13,8 @@ export type { SelectOption }
 type A11y = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }
 interface RhfBase<T extends FieldValues> { control: Control<T>; name: FieldPath<T> }
 
-export function RhfSelect<T extends FieldValues>({ control: c, name, options, placeholder, emptyText, loading, ...a11y }: RhfBase<T> & A11y & { options: SelectOption[]; placeholder?: string; emptyText?: string; loading?: boolean }) {
-  return <Controller control={c} name={name} render={({ field }) => <Select {...a11y} name={field.name} value={(field.value as string | undefined) ?? ''} onValueChange={field.onChange} onBlur={field.onBlur} options={options} placeholder={placeholder} emptyText={emptyText} loading={loading} />} />
+export function RhfSelect<T extends FieldValues>({ control: c, name, options, placeholder, emptyText, loading, disabled, ...a11y }: RhfBase<T> & A11y & { options: SelectOption[]; placeholder?: string; emptyText?: string; loading?: boolean; disabled?: boolean }) {
+  return <Controller control={c} name={name} render={({ field }) => <Select {...a11y} name={field.name} value={(field.value as string | undefined) ?? ''} onValueChange={field.onChange} onBlur={field.onBlur} options={options} placeholder={placeholder} emptyText={emptyText} loading={loading} disabled={disabled} />} />
 }
 export function RhfDate<T extends FieldValues>({ control: c, name, min, max, ...a11y }: RhfBase<T> & A11y & { min?: string; max?: string }) {
   return <Controller control={c} name={name} render={({ field }) => <DatePicker {...a11y} value={(field.value as string | undefined) ?? ''} onChange={field.onChange} onBlur={field.onBlur} min={min} max={max} />} />

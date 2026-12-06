@@ -1,5 +1,6 @@
 import { http, resetCsrf } from './http'
 import type {
+  AppUser, ChangePasswordIn, Role, UserCreateIn, UserUpdateIn,
   Appointment, AppointmentIn, AppointmentStatus, Business, CancelResult, Candidate, Customer, CustomerIn,
   Dashboard, LoginIn, OfferCreated, OfferSummary, Page, PublicDecision, PublicOffer, RecoveryCase,
   CaseStatus, RegisterIn, Service, ServiceIn, Session, Staff, StaffIn, WaitlistEntry, WaitlistIn, WaitlistStatus,
@@ -13,6 +14,14 @@ export const authApi = {
   login: async (body: LoginIn) => { const s = await http.post<Session>('/auth/login', body, { skipUnauthorizedHandler: true }); resetCsrf(); return s },
   register: async (body: RegisterIn) => { const s = await http.post<Session>('/auth/register', body, { skipUnauthorizedHandler: true }); resetCsrf(); return s },
   logout: async () => { await http.post<void>('/auth/logout', {}); resetCsrf() },
+  changePassword: (body: ChangePasswordIn) => http.post<void>('/auth/change-password', body),
+}
+
+export const usersApi = {
+  list: (p: ListParams & { role?: Role; active?: boolean }) => http.get<Page<AppUser>>('/users', p),
+  create: (b: UserCreateIn) => http.post<AppUser>('/users', b),
+  update: (id: string, b: UserUpdateIn) => http.put<AppUser>(`/users/${id}`, b),
+  setPassword: (id: string, password: string) => http.post<void>(`/users/${id}/password`, { password }),
 }
 
 export const businessApi = {

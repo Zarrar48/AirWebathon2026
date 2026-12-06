@@ -8,6 +8,7 @@ import { BusinessLogo } from '@/components/brand/BusinessLogo'
 import { Icon } from '@/components/ui/Icon'
 import { Button, IconButton } from '@/components/ui/Button'
 import { useAuth } from '@/features/auth/AuthProvider'
+import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog'
 import { useToast } from '@/components/feedback/Toast'
 import { useOnline, usePwa } from '@/hooks/pwa'
 import { useLiveUpdates, type LiveStatus } from '@/services/realtime'
@@ -43,7 +44,7 @@ function NavList({ items, onNavigate, heading, group }: { items: NavItem[]; onNa
 }
 
 function SidebarContent({ onNavigate, group }: { onNavigate?: () => void; group: string }) {
-  const { session } = useAuth()
+  const { session, isOwner } = useAuth()
   return (
     <div className="flex h-full flex-col gap-7">
       <div>
@@ -58,7 +59,7 @@ function SidebarContent({ onNavigate, group }: { onNavigate?: () => void; group:
       </div>
       <nav aria-label="Main" className="flex flex-col gap-6">
         <NavList items={dailyNav} onNavigate={onNavigate} heading="Daily" group={group} />
-        <NavList items={setupNav} onNavigate={onNavigate} heading="Setup" group={group} />
+        <NavList items={setupNav.filter((i) => !i.ownerOnly || isOwner)} onNavigate={onNavigate} heading="Setup" group={group} />
       </nav>
       <p className="mt-auto px-1.5 text-xs leading-snug text-accent/60">Times shown in Pakistan Standard Time (PKT).</p>
     </div>
@@ -70,6 +71,7 @@ function UserMenu() {
   const navigate = useNavigate()
   const toast = useToast()
   const { canInstall, install } = usePwa()
+  const [changingPassword, setChangingPassword] = useState(false)
   if (!session) return null
   const initial = session.user.name.trim().charAt(0).toUpperCase()
   const signOut = async () => {
@@ -79,6 +81,7 @@ function UserMenu() {
   }
   const item = 'flex min-h-10 cursor-pointer items-center gap-2 rounded-sm px-3 text-sm outline-none transition-colors data-[highlighted]:bg-accent'
   return (
+    <>
     <DM.Root>
       <DM.Trigger asChild>
         <button type="button" aria-label="Account menu" className="group flex min-h-10 items-center gap-2 rounded-md border border-line-strong bg-surface py-1 pl-1 pr-2.5 transition-colors hover:border-ink hover:bg-blush">
@@ -95,11 +98,14 @@ function UserMenu() {
             <p className="mt-1 inline-block rounded-sm bg-accent px-1.5 py-px text-[0.68rem] font-semibold uppercase tracking-wider text-ink">{session.user.role}</p>
           </div>
           <DM.Separator className="my-1 h-px bg-line" />
+          <DM.Item onSelect={() => setChangingPassword(true)} className={item}><Icon name="shield" size={16} />Change password</DM.Item>
           {canInstall ? <DM.Item onSelect={() => void install()} className={item}><Icon name="download" size={16} />Install app</DM.Item> : null}
           <DM.Item onSelect={() => void signOut()} className={cn(item, 'font-medium')}><Icon name="logout" size={16} />Sign out</DM.Item>
         </DM.Content>
       </DM.Portal>
     </DM.Root>
+    <ChangePasswordDialog open={changingPassword} onOpenChange={setChangingPassword} />
+    </>
   )
 }
 

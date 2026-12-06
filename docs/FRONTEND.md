@@ -216,3 +216,30 @@ waitlisting an inactive customer, left out of recovery candidates).
 Checked in the in-app browser against a local API on a test database: the badge, the refusal toast with the server's message, deactivating a customer with no
 upcoming appointments, the disabled invite button. Not checked in a browser: the Status filter, the booking and waitlist pickers, the mock-API mode.
 
+## 16. Roles and user management (6 December 2026)
+
+Contract 1.7.0. Three roles: **owner** (the business admin), **manager** and **staff**. The session carries `user.role`; `useAuth()` exposes `isOwner` and
+`canManageCatalog` (owner or manager). The UI mirrors the server's rules but never replaces them, every write is still checked by the API.
+
+| Area | Owner | Manager | Staff |
+| --- | --- | --- | --- |
+| Customers, appointments, waitlist, recovery, dashboard | yes | yes | yes |
+| Services and Staff pages: create and edit | yes | yes | read-only (note shown) |
+| Settings (business name, working hours, logo) | yes | read-only | read-only |
+| Users page | yes | no | no |
+
+* **Users** (`/app/users`, sidebar "Setup", owner only): table of logins with role and status badges, search, Role and Status filters, paging, a role legend. Actions:
+  **New user** (name, email, role, initial password, shared by the owner themselves since nothing is emailed), **Edit** (name, role, active), **Set password**
+  (reset someone else's password) and **Deactivate / Reactivate**. The edit dialog sends only the fields that changed. The signed-in owner's own row is marked "You":
+  role and status are disabled there and there is no reset action (the server answers 409 for both). A role change or deactivation signs that user out at once.
+  Non-owners who open the URL see a "Only the owner can manage users" message and never call the API (`/users` answers 403 for them).
+* **Change password** is in every user's account menu (`ChangePasswordDialog`): current and new password, server errors are attached to the right field (wrong current
+  password, new equals current).
+* `ReadOnlyNote` takes a `who` argument; Services and Staff say "an owner or manager", Settings keeps "the owner".
+* MSW mocks implement users (list/filter/create/update/set password), the self-protection and last-owner rules, `change-password`, and manager sign-in
+  (`manager*` emails), so the screens work without the API.
+
+Checked in the in-app browser against a local API on a throwaway test tenant: owner list, create with client validation and the server's duplicate-email error,
+self row locked, manager sign-in (no Users link, Users URL shows the owner-only message, New service available), change password (wrong current password error on the
+field, then success toast), staff sign-in (read-only note on Staff, no Users link). Not checked in a browser: deactivate/reactivate and Set password dialogs, the
+Role/Status filters, mobile layout of the Users table, the mock-API mode.

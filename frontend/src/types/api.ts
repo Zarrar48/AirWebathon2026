@@ -1,5 +1,5 @@
 // Exact NafaFlow v1.0 contract DTOs (docs/DEVELOPMENT_CONTRACT.md). Nullable returns are explicit `| null`.
-export type Role = 'owner' | 'staff'
+export type Role = 'owner' | 'manager' | 'staff'
 export type AppointmentStatus = 'confirmed' | 'cancelled' | 'completed' | 'noShow'
 export type WaitlistStatus = 'waiting' | 'booked' | 'withdrawn'
 export type Priority = 'normal' | 'high'
@@ -11,6 +11,11 @@ export interface Business { id: string; name: string; timeZone: string; currency
 export type PaymentStatus = 'unpaid' | 'paid'
 export interface SessionUser { id: string; name: string; email: string; role: Role }
 export interface Session { user: SessionUser; business: Business }
+// Admin user management (owner only). Passwords are never returned.
+export interface AppUser { id: string; name: string; email: string; role: Role; isActive: boolean; createdAtUtc: string; isCurrent: boolean }
+export interface UserCreateIn { name: string; email: string; role: Role; password: string }
+export interface UserUpdateIn { name?: string; role?: Role; isActive?: boolean }
+export interface ChangePasswordIn { currentPassword: string; newPassword: string }
 export interface RegisterIn { businessName: string; name: string; email: string; password: string }
 export interface LoginIn { email: string; password: string }
 

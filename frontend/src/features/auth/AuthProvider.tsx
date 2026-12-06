@@ -7,7 +7,10 @@ import type { LoginIn, RegisterIn, Session } from '@/types/api'
 interface AuthState {
   session: Session | null
   loading: boolean
+  /** Owner (the business admin): users, settings and everything below */
   isOwner: boolean
+  /** Owner or manager: may change services and the team */
+  canManageCatalog: boolean
   login: (b: LoginIn) => Promise<Session>
   register: (b: RegisterIn) => Promise<Session>
   logout: () => Promise<void>
@@ -46,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try { await authApi.logout() } finally { dropPrivateCache(qc); qc.setQueryData(SESSION_KEY, null) }
   }, [qc])
 
-  const value = useMemo<AuthState>(() => ({ session, loading: isPending, isOwner: session?.user.role === 'owner', login, register, logout }), [session, isPending, login, register, logout])
+  const value = useMemo<AuthState>(() => ({ session, loading: isPending, isOwner: session?.user.role === 'owner', canManageCatalog: session?.user.role === 'owner' || session?.user.role === 'manager', login, register, logout }), [session, isPending, login, register, logout])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

@@ -45,7 +45,7 @@ function StaffDialog({ member, open, onOpenChange }: { member: Staff | null; ope
 
 export default function StaffPage() {
   useDocumentTitle('Staff')
-  const { isOwner } = useAuth()
+  const { canManageCatalog } = useAuth()
   const toast = useToast()
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
@@ -69,7 +69,7 @@ export default function StaffPage() {
   const columns: Column<Staff>[] = [
     { key: 'name', header: 'Name', primary: true, cell: (s) => <span className="font-semibold">{s.name}</span> },
     { key: 'status', header: 'Status', cell: (s) => <ActiveBadge active={s.isActive} /> },
-    ...(isOwner ? [{
+    ...(canManageCatalog ? [{
       key: 'actions', header: 'Actions', actions: true, className: 'text-right',
       cell: (s: Staff) => (
         <div className="flex justify-end gap-2">
@@ -85,12 +85,12 @@ export default function StaffPage() {
   return (
     <>
       <PageHeader title="Staff" description="The people who deliver your services."
-        actions={isOwner ? <Button icon="plus" onClick={() => { setEditing(null); setOpen(true) }}>New team member</Button> : undefined} />
-      {!isOwner ? <ReadOnlyNote what="staff" /> : null}
+        actions={canManageCatalog ? <Button icon="plus" onClick={() => { setEditing(null); setOpen(true) }}>New team member</Button> : undefined} />
+      {!canManageCatalog ? <ReadOnlyNote what="staff" who="an owner or manager" /> : null}
       <div className="mb-4 flex flex-wrap gap-3"><SearchInput value={q} onChange={(v) => { setQ(v); setPage(1) }} label="Search staff" /></div>
       {isPending ? <SkeletonRows /> : error ? <ErrorState error={error} onRetry={() => void refetch()} /> : data.items.length === 0 ? (
-        <EmptyState icon="user" title={dq ? 'No team members match that search' : 'No team members yet'} description={dq ? undefined : isOwner ? 'Add the people who perform your services so appointments can be assigned.' : 'The owner has not added any team members yet.'}
-          action={isOwner && !dq ? <Button icon="plus" onClick={() => { setEditing(null); setOpen(true) }}>New team member</Button> : undefined} />
+        <EmptyState icon="user" title={dq ? 'No team members match that search' : 'No team members yet'} description={dq ? undefined : canManageCatalog ? 'Add the people who perform your services so appointments can be assigned.' : 'No team members have been added yet. Ask an owner or manager.'}
+          action={canManageCatalog && !dq ? <Button icon="plus" onClick={() => { setEditing(null); setOpen(true) }}>New team member</Button> : undefined} />
       ) : (
         <>
           <DataTable caption="Staff" columns={columns} rows={data.items} rowKey={(s) => s.id} />

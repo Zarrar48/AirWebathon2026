@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import {
-  appointmentsApi, businessApi, customersApi, dashboardApi, recoveryApi, servicesApi, staffApi, waitlistApi,
+  appointmentsApi, authApi, businessApi, customersApi, dashboardApi, recoveryApi, servicesApi, staffApi, usersApi, waitlistApi,
   type AppointmentFilters, type RecoveryFilters, type WaitlistFilters,
 } from './api'
-import type { Business, CustomerIn, ServiceIn, StaffIn, WaitlistIn, AppointmentIn } from '@/types/api'
+import type { Business, ChangePasswordIn, Role, UserCreateIn, UserUpdateIn, CustomerIn, ServiceIn, StaffIn, WaitlistIn, AppointmentIn } from '@/types/api'
 import { useAuth } from '@/features/auth/AuthProvider'
 
 // Query keys are grouped by feature so a mutation can invalidate whole families
 export const keys = {
   services: ['services'] as const,
   staff: ['staff'] as const,
+  users: ['users'] as const,
   customers: ['customers'] as const,
   appointments: ['appointments'] as const,
   waitlist: ['waitlist'] as const,
@@ -48,6 +49,16 @@ export function useSaveStaff() {
     onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: keys.staff }), qc.invalidateQueries({ queryKey: keys.recovery })]),
   })
 }
+export const useUsers = (p: ListP & { role?: Role; active?: boolean }) => useQuery({ queryKey: [...keys.users, p], queryFn: () => usersApi.list({ ...p, pageSize: 20 }), placeholderData: keepPreviousData })
+export function useSaveUser() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: string; body: UserCreateIn | UserUpdateIn }) => (id ? usersApi.update(id, body as UserUpdateIn) : usersApi.create(body as UserCreateIn)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.users }),
+  })
+}
+export const useSetUserPassword = () => useMutation({ mutationFn: ({ id, password }: { id: string; password: string }) => usersApi.setPassword(id, password) })
+export const useChangePassword = () => useMutation({ mutationFn: (b: ChangePasswordIn) => authApi.changePassword(b) })
 export function useSaveCustomer() {
   const qc = useQueryClient()
   return useMutation({

@@ -2,8 +2,8 @@
 // Implements cancellation -> ranking -> offer -> accept/decline -> metrics so the UI can be exercised without the API.
 import { http, HttpResponse } from 'msw'
 import type {
-  Appointment, Candidate, CaseStatus, Customer, Dashboard, OfferStatus, OfferSummary, Priority, RecoveryCase,
-  Service, SessionUser, Staff, WaitlistEntry, WaitlistStatus,
+  AppUser, Appointment, Candidate, CaseStatus, Customer, Dashboard, OfferStatus, OfferSummary, Priority, RecoveryCase,
+  Role, Service, SessionUser, Staff, WaitlistEntry, WaitlistStatus,
 } from '@/types/api'
 import { addDays, pktTime, pktToIso, todayPkt } from '@/utils/format'
 
@@ -72,6 +72,15 @@ const problem = (status: number, title: string, detail?: string, errors?: Record
   HttpResponse.json({ type: `https://httpstatuses.io/${status}`, title, status, detail, traceId: uuid(), errors }, { status, headers: { 'Content-Type': 'application/problem+json' } })
 const guard = () => (user ? null : problem(401, 'Unauthorized', 'Sign in to continue.'))
 const ownerOnly = () => (user?.role === 'owner' ? null : problem(403, 'Forbidden', 'Only the owner can change this.'))
+const managerUp = () => (user?.role === 'owner' || user?.role === 'manager' ? null : problem(403, 'Forbidden', 'Only an owner or manager can change this.'))
+
+// Mock logins: the demo owner plus one manager and one staff account (mock passwords are not checked)
+const mockUsers: Array<Omit<AppUser, 'isCurrent'>> = [
+  { id: uuid(), name: 'Rosa Owner', email: 'owner@example.test', role: 'owner', isActive: true, createdAtUtc: iso(nowMs() - 40 * 86_400_000) },
+  { id: uuid(), name: 'Maha Manager', email: 'manager@example.test', role: 'manager', isActive: true, createdAtUtc: iso(nowMs() - 12 * 86_400_000) },
+  { id: uuid(), name: 'Sana (staff)', email: 'staff@example.test', role: 'staff', isActive: true, createdAtUtc: iso(nowMs() - 3 * 86_400_000) },
+]
+const toAppUser = (u: Omit<AppUser, 'isCurrent'>): AppUser => ({ ...u, isCurrent: u.id === user?.id })
 
 const svc = (id: string) => services.find((s) => s.id === id)
 const stf = (id: string) => staff.find((s) => s.id === id)
@@ -206,17 +215,75 @@ export const handlers = [
     const b = (await request.json()) as { businessName: string; name: string; email: string; password: string }
     if (b.password.length < 10) return problem(400, 'Validation failed', undefined, { password: ['Use at least 10 characters.'] })
     business.name = b.businessName
-    setUser({ id: uuid(), name: b.name, email: b.email, role: 'owner' })
+    const owner = { id: uuid(), name: b.name, email: b.email, role: 'owner' as Role, isActive: true, createdAtUtc: iso(nowMs()) }
+    mockUsers.splice(0, mockUsers.length, owner)
+    setUser({ id: owner.id, name: owner.name, email: owner.email, role: 'owner' })
     return HttpResponse.json({ user, business }, { status: 201 })
   }),
   http.post(`${BASE}/auth/login`, async ({ request }) => {
     const b = (await request.json()) as { email: string; password: string }
     if (!b.password) return problem(401, 'Invalid credentials', 'Email or password is incorrect.')
-    setUser({ id: uuid(), name: b.email.startsWith('staff') ? 'Sana (staff)' : 'Rosa Owner', email: b.email, role: b.email.startsWith('staff') ? 'staff' : 'owner' })
+    const email = b.email.trim().toLowerCase()
+    const known = mockUsers.find((u) => u.email === email) ?? mockUsers.find((u) => u.role === (email.startsWith('staff') ? 'staff' : email.startsWith('manager') ? 'manager' : 'owner'))
+    if (!known || !known.isActive) return problem(401, 'Invalid credentials', 'Email or password is incorrect.')
+    setUser({ id: known.id, name: known.name, email: known.email, role: known.role })
     return HttpResponse.json({ user, business })
   }),
   http.get(`${BASE}/auth/me`, () => guard() ?? HttpResponse.json({ user, business })),
   http.post(`${BASE}/auth/logout`, () => { setUser(null); return new HttpResponse(null, { status: 204 }) }),
+  http.post(`${BASE}/auth/change-password`, async ({ request }) => {
+    const denied = guard(); if (denied) return denied
+    const b = (await request.json()) as { currentPassword?: string; newPassword?: string }
+    if (!b.currentPassword) return problem(400, 'Validation failed', undefined, { currentPassword: ['Enter your current password.'] })
+    if ((b.newPassword ?? '').length < 10) return problem(400, 'Validation failed', undefined, { newPassword: ['Use at least 10 characters.'] })
+    if (b.newPassword === b.currentPassword) return problem(400, 'Validation failed', undefined, { newPassword: ['Choose a password different from the current one.'] })
+    if (b.currentPassword === 'wrong-password') return problem(400, 'Validation failed', undefined, { currentPassword: ['Current password is incorrect.'] })
+    return new HttpResponse(null, { status: 204 })
+  }),
+
+  // User management (owner only)
+  http.get(`${BASE}/users`, ({ request }) => {
+    const denied = guard() ?? ownerOnly(); if (denied) return denied
+    const url = new URL(request.url); const role = url.searchParams.get('role'); const active = url.searchParams.get('active')
+    const rows = mockUsers.filter((u) => (!role || u.role === role) && (active === null || String(u.isActive) === active) && (!q(url) || `${u.name} ${u.email}`.toLowerCase().includes(q(url)))).sort(byName)
+    return HttpResponse.json(paginate(rows.map(toAppUser), url))
+  }),
+  http.post(`${BASE}/users`, async ({ request }) => {
+    const denied = guard() ?? ownerOnly(); if (denied) return denied
+    const b = (await request.json()) as { name: string; email: string; role: Role; password: string }
+    const errs: Record<string, string[]> = {}
+    if ((b.name ?? '').trim().length < 2) errs.name = ['Enter at least 2 characters.']
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(b.email ?? '')) errs.email = ['Enter a valid email address.']
+    if (!['owner', 'manager', 'staff'].includes(b.role)) errs.role = ['Choose owner, manager or staff.']
+    if ((b.password ?? '').length < 10) errs.password = ['Use at least 10 characters.']
+    if (Object.keys(errs).length) return problem(400, 'Validation failed', undefined, errs)
+    const email = b.email.trim().toLowerCase()
+    if (mockUsers.some((u) => u.email === email)) return problem(409, 'Conflict', 'A user with this email already exists.')
+    const created = { id: uuid(), name: b.name.trim(), email, role: b.role, isActive: true, createdAtUtc: iso(nowMs()) }
+    mockUsers.push(created)
+    return HttpResponse.json(toAppUser(created), { status: 201 })
+  }),
+  http.put(`${BASE}/users/:id`, async ({ request, params }) => {
+    const denied = guard() ?? ownerOnly(); if (denied) return denied
+    const u = mockUsers.find((x) => x.id === String(params.id)); if (!u) return problem(404, 'Not found')
+    const b = (await request.json()) as { name?: string; role?: Role; isActive?: boolean }
+    if (u.id === user?.id && ((b.role !== undefined && b.role !== u.role) || (b.isActive !== undefined && b.isActive !== u.isActive)))
+      return problem(409, 'Conflict', 'You cannot change your own role or deactivate your own account. Ask another owner to do it.')
+    if (b.name !== undefined && b.name.trim().length < 2) return problem(400, 'Validation failed', undefined, { name: ['Enter at least 2 characters.'] })
+    const wasOwner = u.role === 'owner' && u.isActive
+    const next = { ...u, ...(b.name !== undefined ? { name: b.name.trim() } : {}), ...(b.role ? { role: b.role } : {}), ...(b.isActive !== undefined ? { isActive: b.isActive } : {}) }
+    if (wasOwner && !(next.role === 'owner' && next.isActive) && mockUsers.filter((x) => x.role === 'owner' && x.isActive).length < 2) return problem(409, 'Conflict', 'The business needs at least one active owner.')
+    Object.assign(u, next)
+    return HttpResponse.json(toAppUser(u))
+  }),
+  http.post(`${BASE}/users/:id/password`, async ({ request, params }) => {
+    const denied = guard() ?? ownerOnly(); if (denied) return denied
+    const u = mockUsers.find((x) => x.id === String(params.id)); if (!u) return problem(404, 'Not found')
+    if (u.id === user?.id) return problem(409, 'Conflict', 'Use Change password in the account menu to change your own password.')
+    const b = (await request.json()) as { password?: string }
+    if ((b.password ?? '').length < 10) return problem(400, 'Validation failed', undefined, { password: ['Use at least 10 characters.'] })
+    return new HttpResponse(null, { status: 204 })
+  }),
 
   http.get(`${BASE}/business`, () => guard() ?? HttpResponse.json(business)),
   http.put(`${BASE}/business`, async ({ request }) => {
@@ -247,13 +314,13 @@ export const handlers = [
     return HttpResponse.json(paginate(services.filter((s) => (!q(url) || s.name.toLowerCase().includes(q(url))) && (active === null || String(s.isActive) === active)).sort(byName), url))
   }),
   http.post(`${BASE}/services`, async ({ request }) => {
-    const denied = guard() ?? ownerOnly(); if (denied) return denied
+    const denied = guard() ?? managerUp(); if (denied) return denied
     const b = (await request.json()) as Omit<Service, 'id'>
     const s = { ...b, id: uuid() }; services.push(s)
     return HttpResponse.json(s, { status: 201 })
   }),
   http.put(`${BASE}/services/:id`, async ({ request, params }) => {
-    const denied = guard() ?? ownerOnly(); if (denied) return denied
+    const denied = guard() ?? managerUp(); if (denied) return denied
     const s = svc(String(params.id)); if (!s) return problem(404, 'Not found')
     const b = (await request.json()) as Omit<Service, 'id'>
     if (!b.isActive && appts.some((a) => a.serviceId === s.id && a.status === 'confirmed' && startOf(a) > nowMs())) return problem(409, 'Conflict', 'This service has future confirmed appointments.')
@@ -266,13 +333,13 @@ export const handlers = [
     return HttpResponse.json(paginate(staff.filter((s) => (!q(url) || s.name.toLowerCase().includes(q(url))) && (active === null || String(s.isActive) === active)).sort(byName), url))
   }),
   http.post(`${BASE}/staff`, async ({ request }) => {
-    const denied = guard() ?? ownerOnly(); if (denied) return denied
+    const denied = guard() ?? managerUp(); if (denied) return denied
     const b = (await request.json()) as Omit<Staff, 'id'>
     const s = { ...b, id: uuid() }; staff.push(s)
     return HttpResponse.json(s, { status: 201 })
   }),
   http.put(`${BASE}/staff/:id`, async ({ request, params }) => {
-    const denied = guard() ?? ownerOnly(); if (denied) return denied
+    const denied = guard() ?? managerUp(); if (denied) return denied
     const s = stf(String(params.id)); if (!s) return problem(404, 'Not found')
     const b = (await request.json()) as Omit<Staff, 'id'>
     if (!b.isActive && appts.some((a) => a.staffId === s.id && a.status === 'confirmed' && startOf(a) > nowMs())) return problem(409, 'Conflict', 'This team member has future confirmed appointments.')

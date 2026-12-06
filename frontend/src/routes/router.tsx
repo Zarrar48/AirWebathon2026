@@ -44,6 +44,7 @@ export const router = createBrowserRouter([
           { path: 'customers', ...page(() => import('@/features/customers/CustomersPage')) },
           { path: 'services', ...page(() => import('@/features/services/ServicesPage')) },
           { path: 'staff', ...page(() => import('@/features/staff/StaffPage')) },
+          { path: 'users', ...page(() => import('@/features/users/UsersPage')) },
           { path: 'settings', ...page(() => import('@/features/settings/SettingsPage')) },
           { path: '*', ...page(() => import('@/pages/NotFoundPage')) },
         ],

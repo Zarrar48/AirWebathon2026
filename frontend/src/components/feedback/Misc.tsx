@@ -9,10 +9,10 @@ export function ActiveBadge({ active, inactiveLabel = 'Archived' }: { active: bo
   )
 }
 
-export function ReadOnlyNote({ what }: { what: string }) {
+export function ReadOnlyNote({ what, who = 'the owner' }: { what: string; who?: string }) {
   return (
     <p className="mb-4 flex items-center gap-2 rounded-md bg-blush px-3 py-2 text-sm text-ink">
-      <Icon name="info" size={16} className="shrink-0" />You can view {what}. Only the owner can change them.
+      <Icon name="info" size={16} className="shrink-0" />You can view {what}. Only {who} can change them.
     </p>
   )
 }
